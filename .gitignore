@@ -1,14 +1,41 @@
+# build output
 target/
 node_modules/
 .next/
-.vercel/
-.env
-.env.local
-*.log
-.stellar/
-test_snapshots/
-.hallmark/
-web/.hallmark/
-web/next-env.d.ts
+next-env.d.ts
 *.tsbuildinfo
-contracts/*/test_snapshots/
+test_snapshots/
+
+# secrets and keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.secret
+identity/
+.stellar/
+.config/
+
+# planning and private notes
+PLAN.md
+*_PLAN.md
+PLANNING.md
+TODO.md
+NOTES.md
+notes/
+planning/
+private/
+
+# local tools, logs and editor files
+.vercel/
+.hallmark/
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+deployments/logs/
+*.log
+.DS_Store
+.vscode/
+.idea/
+*.swp

@@ -241,7 +241,7 @@ contracts/
   guard-oracle/    SEP-40 oracle over Price Guard (for new Blend pools); tests/blend.rs
 scripts/deploy-testnet.sh   deploy + freeze + scenarios + self-check
 web/               Next.js site with the live oracle board
-docs/              build plan, oracle sources
+docs/              the YieldBlox replay, oracle sources
 ```
 
 ---
