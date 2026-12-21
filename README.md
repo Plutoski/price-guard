@@ -86,14 +86,16 @@ Run by the **Deploy to testnet** workflow ([`.github/workflows/deploy-testnet.ym
 
 | Contract / scenario | Expected | Result | Transaction |
 |---|---|---|---|
-| Live guard [`CDVLSF…4GKD`](https://stellar.expert/explorer/testnet/contract/CDVLSFFYLHXTZAH2KBSNW2M4CGUYGZXGRPPHMQ5IXMBM2HOXL6NK4GKD) (Reflector + RedStone + Chainlink BTC/USD) | deployed | `report()`: 3 of 3 oracles used, guarded price $45,141.23, spread 0.00% | [`f17867ec…`](https://stellar.expert/explorer/testnet/tx/f17867ec388810ed2dda926324d17600295d44e1fefe3702e4f52798bcf28cb0) |
-| Live Guard Oracle [`CDURJY…GYI7`](https://stellar.expert/explorer/testnet/contract/CDURJYABJL6PKKLFBORJB3X5LERT5KBY565G5ZAPRTUI7QXC5RK2GYI7), `lastprice(BTC)` | guarded price | $45,141.23 at 7 decimals | [`a54a86e1…`](https://stellar.expert/explorer/testnet/tx/a54a86e137a444d75fa8e188e4588738364406518998653df3f8bdff02c05ab7) (set_feed) |
-| Three healthy oracles agree | approve | approved: lend $50,000 (3 oracles used) | [`8f486e70…`](https://stellar.expert/explorer/testnet/tx/8f486e70dbf1e7b94b290c4c778ed99dcfd3f1855305fb788e76887f3d323475) |
-| One oracle pumped 10x | approve at honest price | approved: lend $50,005 (2 oracles used) | [`2c0fa754…`](https://stellar.expert/explorer/testnet/tx/2c0fa754edef552bafe2e4eddd7c27df5bdb4e1f8f95bc47ee2f7c8131fcd84e) |
-| Two oracles 2h stale | refuse (code 2) | refused, code 2; Guard Oracle `lastprice` = none | [`c4ca8c6b…`](https://stellar.expert/explorer/testnet/tx/c4ca8c6b8d52518eb288c4fd4df2e57fe867b9f6ce565d997de69dc353258709) |
-| One down, two 20% apart | refuse (code 3) | refused, code 3; Guard Oracle `lastprice` = none | [`870877a1…`](https://stellar.expert/explorer/testnet/tx/870877a1ac5df1baa5bde323c122ad75d1f43a1c52724a401b640d629b5d4bb7) |
+| Live guard [`CAF4EE…Y2Y3`](https://stellar.expert/explorer/testnet/contract/CAF4EENEJSRJKEG2ZM6SKAFEPZV65MAOZC32XWT7EYI4LPMI7J3FY2Y3) (Reflector + RedStone + Chainlink BTC/USD) | deployed | `report()`: 3 of 3 oracles used, guarded price $44,750.26, spread 0.17% | [`e4c24f6d…`](https://stellar.expert/explorer/testnet/tx/e4c24f6df87550e3ce4cc9bd50c9ffdcad5d13fd62bccb2a79a69bb7385dbf9b) |
+| Live guard, `freeze()` | settings permanent | `is_frozen()` = true | [`e63bd547…`](https://stellar.expert/explorer/testnet/tx/e63bd54713aee883bca98b4761eaeaaa4cc6e3487c646e7a82985392cf5e1c52) |
+| Live Guard Oracle [`CB4Z32…S6CN`](https://stellar.expert/explorer/testnet/contract/CB4Z32WP4BNZIWOLHVZ4UGHYPG6XYQITXYWWMYFM4FEXKPISHXLTS6CN), `lastprice(BTC)` | guarded price | $44,750.26 at 7 decimals | [`ea0e7856…`](https://stellar.expert/explorer/testnet/tx/ea0e7856964f06636b87a744eb6b098d65a3b1e0140a7f2cb03c91a278ccc087) (set_feed) |
+| Live Guard Oracle, `freeze()` | feed map permanent | `is_frozen()` = true | [`0e37b38a…`](https://stellar.expert/explorer/testnet/tx/0e37b38ae83706be5f0bf89d7413e323b6ef444f36c9fae05a34f4d38ac62858) |
+| Control: three healthy oracles agree | approve | approved: lend $50,000 (3 oracles used) | [`0c9b0381…`](https://stellar.expert/explorer/testnet/tx/0c9b03812a6c15cf9a5ed6a486e4027840f0c603319b1b6ce00c5e51a9806432) |
+| One oracle pumped 10x | approve at honest price | approved: lend $50,005 (2 oracles used) | [`651542d4…`](https://stellar.expert/explorer/testnet/tx/651542d4a96247ba6641e3f6e66144b2e2ba0f7e391777e2695692da015d9a1f) |
+| Two oracles 2h stale | refuse (code 2) | refused, code 2; Guard Oracle `lastprice` = none | [`8b343838…`](https://stellar.expert/explorer/testnet/tx/8b343838ec37b2e2930a0d12b21a15159f3d759ef64a64bb7e4ccbc293b15c61) |
+| One down, two 20% apart | refuse (code 3) | refused, code 3; Guard Oracle `lastprice` = none | [`f79e15d6…`](https://stellar.expert/explorer/testnet/tx/f79e15d6da8421965f5445cec621751506a429811bc69081607d2cd10c3d4b8a) |
 
-Deployed 2026-12-21 16:51 UTC. Testnet BTC prices are test data, not market prices.
+Deployed 2026-12-21 20:17 UTC. Testnet BTC prices are test data, not market prices.
 
 ## Try it
 
@@ -104,7 +106,7 @@ Deployed 2026-12-21 16:51 UTC. Testnet BTC prices are test data, not market pric
 ```bash
 # the live guard's verdict right now
 stellar contract invoke --network testnet --source <any-funded-key> \
-  --id CDVLSFFYLHXTZAH2KBSNW2M4CGUYGZXGRPPHMQ5IXMBM2HOXL6NK4GKD -- report
+  --id CAF4EENEJSRJKEG2ZM6SKAFEPZV65MAOZC32XWT7EYI4LPMI7J3FY2Y3 -- report
 ```
 
 ## How to run

@@ -1,7 +1,7 @@
 {
   "network": "testnet",
-  "deployed_at": "2026-12-21T16:51:03Z",
-  "admin": "GA2CRNHEOPTI76JHA6OREY55VECP7G5O2UYRK4OHXK75P7A4TCGO6B7Z",
+  "deployed_at": "2026-12-21T20:17:53Z",
+  "admin": "GAMOLH7ISHE2OXOWRJICU5J324NBIG5H5JCWHKITJXW2Y4CDSVMCBPKV",
   "oracles": {
     "reflector_cex": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
     "redstone_btc_feed": "CA4ANRUJLWRNEY6JT46LP2O7YM2R7HJWYWWIQUPW3WQEYXTV7GHIPC3L",
@@ -9,73 +9,75 @@
     "chainlink_btc_feed_id": "01a0b4d920000332000000000000000000000000000000000000000000000000"
   },
   "live": {
-    "guard": "CDVLSFFYLHXTZAH2KBSNW2M4CGUYGZXGRPPHMQ5IXMBM2HOXL6NK4GKD",
-    "guard_deploy_tx": "f17867ec388810ed2dda926324d17600295d44e1fefe3702e4f52798bcf28cb0",
-    "lending_demo": "CCZXFYSXHT7EYEUP657FF2BI6ZUNCU7BOBIPNMK2ZPPND5DWAWEJ4DWT",
-    "lending_demo_deploy_tx": "c4aadc78f299d55f0c437049f0c47a6f8f4977d6f9a582b77c0f1369ff00b5b2",
+    "guard": "CAF4EENEJSRJKEG2ZM6SKAFEPZV65MAOZC32XWT7EYI4LPMI7J3FY2Y3",
+    "guard_deploy_tx": "e4c24f6df87550e3ce4cc9bd50c9ffdcad5d13fd62bccb2a79a69bb7385dbf9b",
+    "lending_demo": "CDVOYCO3NLU7ZS5AZFOOS6FCDAKMIA5TFHLKBXDDNQF2KUT757A5UW6V",
+    "lending_demo_deploy_tx": "427b8a36d70f7573a7dd87c2ce0ddb256628de14e7db0432808020caa5c88c03",
     "report_at_deploy": {
-      "checked_at": 1797871742,
+      "checked_at": 1797884142,
       "decimals": 14,
-      "price": "4514123490511387210",
+      "price": "4475026178977600698",
       "sources": [
         {
           "deviation_bps": 0,
-          "price": "4514123490511387210",
+          "price": "4475026178977600698",
           "status": 0,
-          "timestamp": 1797871500
+          "timestamp": 1797884100
         },
         {
-          "deviation_bps": 0,
-          "price": "4513761157530000000",
+          "deviation_bps": 3,
+          "price": "4476756580697000000",
           "status": 0,
-          "timestamp": 1797869050
+          "timestamp": 1797880490
         },
         {
-          "deviation_bps": 0,
-          "price": "4514351214578625000",
+          "deviation_bps": 17,
+          "price": "4467350379329247500",
           "status": 0,
-          "timestamp": 1797867794
+          "timestamp": 1797883424
         }
       ],
-      "spread_bps": 0,
+      "spread_bps": 17,
       "used": 3,
       "verdict": 0
     },
     "quote_at_deploy": {
       "Approved": {
-        "max_borrow": "225706174525",
-        "price": "4514123490511387210",
+        "max_borrow": "223751308948",
+        "price": "4475026178977600698",
         "price_decimals": 14,
         "sources_used": 3
       }
     },
-    "quote_tx": "e631761838102192f97334bf171ffaac9152eab0eaf88c308896605a99c10293",
-    "guard_oracle": "CDURJYABJL6PKKLFBORJB3X5LERT5KBY565G5ZAPRTUI7QXC5RK2GYI7",
-    "guard_oracle_deploy_tx": "2d07c0e63fce9a181a45bceae9abd24f58121c31bc42e20c5b39df259fae5603",
-    "guard_oracle_set_feed_tx": "a54a86e137a444d75fa8e188e4588738364406518998653df3f8bdff02c05ab7",
+    "quote_tx": "e2cf32ab397e8a0ba2b86bb563a7c94b9371cd5c61ef7969f92196d2070a0d97",
+    "guard_oracle": "CB4Z32WP4BNZIWOLHVZ4UGHYPG6XYQITXYWWMYFM4FEXKPISHXLTS6CN",
+    "guard_oracle_deploy_tx": "1b57cfacb1571e28dd12b610e2a7afba54a4b735bbe24e2244e58a49985f65d4",
+    "guard_oracle_set_feed_tx": "ea0e7856964f06636b87a744eb6b098d65a3b1e0140a7f2cb03c91a278ccc087",
+    "guard_freeze_tx": "e63bd54713aee883bca98b4761eaeaaa4cc6e3487c646e7a82985392cf5e1c52",
+    "guard_oracle_freeze_tx": "0e37b38ae83706be5f0bf89d7413e323b6ef444f36c9fae05a34f4d38ac62858",
     "sep40_lastprice_at_deploy": {
-      "price": "451412349051",
-      "timestamp": 1797867794
+      "price": "447502617897",
+      "timestamp": 1797880490
     }
   },
   "demo": {
     "mock_oracles": [
-      "CDIMXUHJ44SY2GTULI6Z7ICCSZXX6DEURY6DXQAHPTUWZNQFCMCVJAHH",
-      "CCLQP4SOPCRIR2EKA6FC4KVIM2ZOUV2RJFNH6VW724ZAKWZN72FDEMFH",
-      "CBW4VBOE5WILHL4JPR3AMLTCQPIZK6KUZZFXC42AZRT2SX3SEFJGYZO4"
+      "CCT6KTA4FZMQDW6SAJ6JJ74BVA5OGPT4K7TDVJWZAY7CMM5EQM4O5ZZ3",
+      "CDH5VZ3S7UOQLKDPKWAJ7TD2QPALI3GYGJCDVMIAPJQQ24UDUQBHQSZT",
+      "CBSPIAP6RCKQNZQQIFQT6DM2GN6L77RRBYLJQYRMAOVHCSSD42HL3452"
     ],
-    "guard": "CA6F4LLCVS5V5G3H2T4DR7JGOXVAZBKOZXWALZMMOISJUIUTWUU4E7DH",
-    "lending_demo": "CC5VTP4KAUOGEKEBPRI5FS7ZZLNXQ46T6SBCXQGJCYSVZXVGO6QFTSXJ",
-    "guard_oracle": "CBMXPBHJ7MBQDTUGFLG3T5QEGUPSS6BMHL7LDA5AL6M2BTE3NW2YQTFB",
+    "guard": "CBQIZCQWOSIG5KFYLEXU7AHA2UIJCOHCGETUN56JYVKQ7S24TYR2X3MU",
+    "lending_demo": "CAABGGEL2UWEFPWSXGKSOCTUEH4TPLKPOFPORP6MFSKAWB3QYCGZB2N3",
+    "guard_oracle": "CCN6YCTIABWKXBXUFARVNMPTNE4ZA6BTT2ZCLU3IJGCRXDECRAARZXJA",
     "scenarios": [
       {
         "id": "healthy",
         "title": "Three healthy oracles agree",
         "expect": "approved",
         "setup_txs": [
-          "34be7d9f69eb3efa14905dd25a4ba3b92e4de8c4b09f4716a0379a175c559959",
-          "36ea8dc3975171d221ebeef0fa1d9fde1c96fdc7ca571055577eba53aa6e821f",
-          "76756401da2566ba10dcf4855d401c7a3f6e790a6971fa06728343082006cf99"
+          "dbed8568b70be72f5899f6df47ee6b80bbce44a0989686c49bcb895273233bb9",
+          "2a2ff9fe6d8913999befefbf8fe58da2c611305d05ded5cb936c817733ca63e0",
+          "9b1171de0366959ec6c2f6619b8bf4f3e6de02ce671ed7cdd2560a5557045f3d"
         ],
         "quote": {
           "Approved": {
@@ -85,18 +87,18 @@
             "sources_used": 3
           }
         },
-        "quote_tx": "8f486e70dbf1e7b94b290c4c778ed99dcfd3f1855305fb788e76887f3d323475",
+        "quote_tx": "0c9b03812a6c15cf9a5ed6a486e4027840f0c603319b1b6ce00c5e51a9806432",
         "sep40_lastprice": {
           "price": "1000000000000",
-          "timestamp": 1797871784
+          "timestamp": 1797884194
         }
       },
       {
         "id": "pump",
-        "title": "One oracle pumped 10x: voted out, loan unchanged",
+        "title": "One oracle pumped 10x: voted out, loan moves $5",
         "expect": "approved",
         "setup_txs": [
-          "46416feac1cb171b4ee7b7f10f6cdd36e10a8564ef7a77eb14e980df539321e7"
+          "be0e7f342bb406a271c49de2f9b5a40c355001425c056174c75fd41d5b0ed023"
         ],
         "quote": {
           "Approved": {
@@ -106,10 +108,10 @@
             "sources_used": 2
           }
         },
-        "quote_tx": "2c0fa754edef552bafe2e4eddd7c27df5bdb4e1f8f95bc47ee2f7c8131fcd84e",
+        "quote_tx": "651542d4a96247ba6641e3f6e66144b2e2ba0f7e391777e2695692da015d9a1f",
         "sep40_lastprice": {
           "price": "1000100000000",
-          "timestamp": 1797871784
+          "timestamp": 1797884194
         }
       },
       {
@@ -117,13 +119,13 @@
         "title": "Two oracles stale: refused (code 2)",
         "expect": "refused",
         "setup_txs": [
-          "ef1f98b66f13ac39bd69b5dd0bfea9ea9da32f1f90badc85ec4df38b8712deb7",
-          "7260f2f5777204417d6a08e10b6c2a5b1fc6bcac4b367343f1e026d788f5b18d"
+          "53c81495508639e73dd201c3cd3a6eae90157180b22ff7bd5362cb0bd40d8ac7",
+          "c8a95219bb8e9d6dafee59931d59c4ed8d723728094f178a9f82fd3693c4c0bf"
         ],
         "quote": {
           "Refused": 2
         },
-        "quote_tx": "c4ca8c6b8d52518eb288c4fd4df2e57fe867b9f6ce565d997de69dc353258709",
+        "quote_tx": "8b343838ec37b2e2930a0d12b21a15159f3d759ef64a64bb7e4ccbc293b15c61",
         "sep40_lastprice": null
       },
       {
@@ -131,14 +133,14 @@
         "title": "Outage + 20% disagreement: refused (code 3)",
         "expect": "refused",
         "setup_txs": [
-          "ba5bb751a905830aa19c9f20523b8b3823c40ca744a9a419f95f871598413fb7",
-          "771f1d2163f5dcf4234cece4ceccf52f906c2c251cbf3be94441242d4bdff317",
-          "c7cd873cbf24d8fbdb5e33fc01c97b34339f2e4bc7ad052b937f4abc1fe0c96f"
+          "faaf502e20112d76536a2fef747aa1f160c4f3b36f0e08512e9d685796d2bf9b",
+          "44da60f83668a8e03ce70b60e7d703ab2bfdaab500e3531aee3a6468b85dc0bb",
+          "bdf52f5ee6c0561d309807e36556cc113ac8f9135b22e62e69af4c2de6afd79b"
         ],
         "quote": {
           "Refused": 3
         },
-        "quote_tx": "870877a1ac5df1baa5bde323c122ad75d1f43a1c52724a401b640d629b5d4bb7",
+        "quote_tx": "f79e15d6da8421965f5445cec621751506a429811bc69081607d2cd10c3d4b8a",
         "sep40_lastprice": null
       }
     ]
