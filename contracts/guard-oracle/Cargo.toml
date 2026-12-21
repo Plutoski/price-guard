@@ -1,0 +1,19 @@
+[package]
+name = "guard-oracle"
+description = "SEP-40 oracle backed by Price Guard: a drop-in oracle address for Blend pools and any SEP-40 consumer."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+price-guard = { path = "../price-guard" }
+mock-oracle = { path = "../mock-oracle" }

@@ -11,3 +11,4 @@ test_snapshots/
 web/.hallmark/
 web/next-env.d.ts
 *.tsbuildinfo
+contracts/*/test_snapshots/
