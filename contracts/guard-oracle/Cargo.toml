@@ -18,3 +18,4 @@ soroban-sdk = { workspace = true, features = ["testutils"] }
 price-guard = { path = "../price-guard" }
 mock-oracle = { path = "../mock-oracle" }
 replay-attacker = { path = "../replay-attacker" }
+pool-breaker = { path = "../pool-breaker" }

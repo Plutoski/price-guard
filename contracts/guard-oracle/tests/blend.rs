@@ -19,12 +19,13 @@ extern crate std;
 
 use guard_oracle::{Asset, GuardOracle, GuardOracleClient};
 use mock_oracle::{Asset as MockAsset, MockOracle, MockOracleClient};
+use pool_breaker::{BreakerError, Check, Config as BreakerConfig, PoolBreaker, PoolBreakerClient};
 use price_guard::{Asset as GuardAsset, Config, Feed, PriceGuard, Source};
 use replay_attacker::{Outcome, ReplayAttacker, ReplayAttackerClient};
 use soroban_sdk::{
     testutils::{Address as _, BytesN as _, Ledger, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
-    vec, Address, BytesN, Env, IntoVal, String, Symbol, Vec,
+    vec, Address, BytesN, Env, IntoVal, Map, String, Symbol, Vec,
 };
 
 // Generated from Blend's own interface, whose functions take up to 9 arguments.
@@ -446,6 +447,8 @@ struct Replay {
     ustry: Address,
     naive_pool: Address,
     guarded_pool: Address,
+    guards: Map<Address, Address>,
+    admin: Address,
     attacker: Address,
 }
 
@@ -474,6 +477,7 @@ impl Replay {
             GuardOracle,
             (&admin, 7u32, Asset::Other(Symbol::new(&env, "USD"))),
         );
+        let mut guards = Map::new(&env);
         for t in [&usdc, &xlm, &ustry] {
             let mut sources = Vec::new(&env);
             for m in &mocks {
@@ -489,10 +493,10 @@ impl Replay {
                 min_sources: 2,
                 decimals: 7,
             };
-            GuardOracleClient::new(&env, &guarded_oracle).set_feed(
-                &Asset::Stellar(t.clone()),
-                &env.register(PriceGuard, (&admin, config)),
-            );
+            let guard = env.register(PriceGuard, (&admin, config));
+            GuardOracleClient::new(&env, &guarded_oracle)
+                .set_feed(&Asset::Stellar(t.clone()), &guard);
+            guards.set(t.clone(), guard);
         }
 
         let reserve = pool::ReserveConfig {
@@ -517,6 +521,8 @@ impl Replay {
             ustry,
             naive_pool,
             guarded_pool,
+            guards,
+            admin,
             attacker,
         };
         for i in 0..3 {
@@ -542,7 +548,7 @@ impl Replay {
         MockOracleClient::new(&self.env, &self.mocks[i]).set_price(
             &MockAsset::Stellar(token.clone()),
             &raw,
-            &NOW,
+            &self.env.ledger().timestamp(),
         );
     }
 
@@ -689,4 +695,192 @@ fn replay_attacker_records_what_each_pool_decided() {
     let held = |t: &Address| TokenClient::new(&r.env, t).balance(&id);
     assert_eq!(held(&r.usdc), USDC_BORROW_1);
     assert_eq!(held(&r.xlm), XLM_BORROW_2);
+}
+
+// ---------------------------------------------------------------------------
+// Pool Breaker: protecting a pool that already exists and is stuck with one oracle.
+// ---------------------------------------------------------------------------
+const COOLDOWN: u64 = 3_600;
+const ACTIVE: u32 = 1;
+const ADMIN_ON_ICE: u32 = 2;
+const REPAY: u32 = 5;
+const WITHDRAW_COLLATERAL: u32 = 3;
+
+/// The single-oracle pool from the replay, with its admin role handed to a breaker.
+fn with_breaker(r: &Replay) -> PoolBreakerClient<'_> {
+    let id = r.env.register(
+        PoolBreaker,
+        (BreakerConfig {
+            owner: r.admin.clone(),
+            pool: r.naive_pool.clone(),
+            guards: r.guards.clone(),
+            max_deviation_bps: 500,
+            cooldown: COOLDOWN,
+        },),
+    );
+    pool::Client::new(&r.env, &r.naive_pool).propose_admin(&id);
+    let breaker = PoolBreakerClient::new(&r.env, &id);
+    breaker.accept_admin();
+    breaker
+}
+
+fn all_prices(r: &Replay, ustry_on_pool_oracle: i128) {
+    for i in 0..3 {
+        r.price(i, &r.usdc, ONE);
+        r.price(i, &r.xlm, XLM_PRICE);
+        r.price(i, &r.ustry, USTRY_HONEST);
+    }
+    r.price(2, &r.ustry, ustry_on_pool_oracle);
+}
+
+#[test]
+fn breaker_stops_the_february_hack_on_an_existing_pool() {
+    let r = Replay::new(0_9000000);
+    let breaker = with_breaker(&r);
+    let pool = pool::Client::new(&r.env, &r.naive_pool);
+    r.attacker_does(
+        &r.naive_pool,
+        SUPPLY_COLLATERAL,
+        &r.ustry,
+        USTRY_SUPPLY_1 + USTRY_SUPPLY_2,
+    )
+    .unwrap();
+    assert_eq!(breaker.check(&r.ustry), Check::Agrees(0));
+
+    r.price(2, &r.ustry, USTRY_MANIPULATED);
+    r.env.set_auths(&[]); // nobody signs anything: anyone can trip
+    assert!(matches!(breaker.trip(&r.ustry), Check::Deviates(bps) if bps > 990_000));
+    assert_eq!(pool.get_config().status, ADMIN_ON_ICE);
+
+    // The attacker cannot lift the pause, through Blend or through the breaker.
+    assert_eq!(pool.update_status(), ADMIN_ON_ICE);
+    assert_eq!(
+        breaker.try_reset(),
+        Err(Ok(BreakerError::CoolingDown.into()))
+    );
+    r.env.ledger().with_mut(|l| l.timestamp += COOLDOWN);
+    r.env.mock_all_auths();
+    all_prices(&r, USTRY_MANIPULATED);
+    assert_eq!(
+        breaker.try_reset(),
+        Err(Ok(BreakerError::StillDisagree.into()))
+    );
+
+    // The pool still believes $106.74, yet neither loan goes through.
+    for (asset, amount) in [(&r.usdc, USDC_BORROW_1), (&r.xlm, XLM_BORROW_2)] {
+        assert!(r
+            .attacker_does(&r.naive_pool, BORROW, asset, amount)
+            .is_err());
+        assert_eq!(r.balance(asset), 0);
+    }
+}
+
+#[test]
+fn breaker_leaves_honest_users_free_and_reopens_without_permission() {
+    let r = Replay::new(0_9000000);
+    let breaker = with_breaker(&r);
+    let p = &r.naive_pool;
+    r.attacker_does(p, SUPPLY_COLLATERAL, &r.ustry, USTRY_SUPPLY_2)
+        .unwrap();
+    r.attacker_does(p, BORROW, &r.usdc, 50_000 * ONE).unwrap();
+
+    r.price(2, &r.ustry, USTRY_HONEST * 11 / 10); // 10% off, over the 5% limit
+    assert_eq!(breaker.trip(&r.ustry), Check::Deviates(999));
+    assert!(r.attacker_does(p, BORROW, &r.usdc, ONE).is_err());
+    r.attacker_does(p, REPAY, &r.usdc, 25_000 * ONE).unwrap();
+    r.attacker_does(p, WITHDRAW_COLLATERAL, &r.ustry, 10_000 * ONE)
+        .unwrap();
+    r.attacker_does(p, SUPPLY_COLLATERAL, &r.ustry, 10_000 * ONE)
+        .unwrap();
+
+    r.env.ledger().with_mut(|l| l.timestamp += COOLDOWN);
+    all_prices(&r, USTRY_HONEST);
+    r.env.set_auths(&[]);
+    assert_eq!(breaker.reset(), ACTIVE);
+    assert!(!breaker.is_tripped());
+    r.env.mock_all_auths();
+    r.attacker_does(p, BORROW, &r.usdc, ONE).unwrap();
+}
+
+#[test]
+fn breaker_cannot_be_used_to_harass_a_healthy_pool() {
+    let r = Replay::new(0_9000000);
+    let breaker = with_breaker(&r);
+    let agree = Err(Ok(BreakerError::PricesAgree.into()));
+
+    assert_eq!(breaker.try_trip(&r.ustry), agree);
+    r.price(2, &r.ustry, USTRY_HONEST * 104 / 100); // 4% off, inside the 5% limit
+    assert_eq!(breaker.try_trip(&r.ustry), agree);
+    r.price(0, &r.ustry, USTRY_MANIPULATED); // a source the pool does not use
+    r.price(2, &r.ustry, USTRY_HONEST);
+    assert_eq!(breaker.try_trip(&r.ustry), agree);
+    // Every feed stale: no evidence of a bad price, so no pause.
+    r.env.ledger().with_mut(|l| l.timestamp += 7_200);
+    assert_eq!(breaker.check(&r.ustry), Check::Unknown);
+    assert_eq!(breaker.try_trip(&r.ustry), agree);
+
+    assert_eq!(
+        breaker.try_trip(&r.attacker),
+        Err(Ok(BreakerError::NotWatched.into()))
+    );
+    assert_eq!(
+        breaker.try_reset(),
+        Err(Ok(BreakerError::NotTripped.into()))
+    );
+}
+
+#[test]
+fn breaker_trips_when_the_oracles_cannot_agree_among_themselves() {
+    let r = Replay::new(0_9000000);
+    let breaker = with_breaker(&r);
+    r.price(1, &r.ustry, USTRY_HONEST * 2);
+    r.price(2, &r.ustry, USTRY_MANIPULATED);
+    assert_eq!(breaker.trip(&r.ustry), Check::SourcesDisagree);
+    assert_eq!(
+        breaker.try_trip(&r.ustry),
+        Err(Ok(BreakerError::AlreadyPaused.into()))
+    );
+}
+
+#[test]
+fn only_the_owner_can_take_the_pool_back() {
+    let r = Replay::new(0_9000000);
+    let breaker = with_breaker(&r);
+    let pool = pool::Client::new(&r.env, &r.naive_pool);
+    let release = |signer: &Address| {
+        breaker
+            .mock_auths(&[MockAuth {
+                address: signer,
+                invoke: &MockAuthInvoke {
+                    contract: &breaker.address,
+                    fn_name: "release",
+                    args: (&r.admin,).into_val(&r.env),
+                    sub_invokes: &[],
+                },
+            }])
+            .try_release(&r.admin)
+            .is_ok()
+    };
+    assert!(!release(&r.attacker));
+    assert!(release(&r.admin));
+    r.env.mock_all_auths();
+    assert_eq!(pool.get_admin(), breaker.address);
+    pool.accept_admin();
+    assert_eq!(pool.get_admin(), r.admin);
+}
+
+/// Documents what the breaker cannot do: it is a race.
+#[test]
+fn known_limit_a_loan_taken_before_the_trip_goes_through() {
+    let r = Replay::new(0_9000000);
+    let breaker = with_breaker(&r);
+    let p = &r.naive_pool;
+    r.attacker_does(p, SUPPLY_COLLATERAL, &r.ustry, USTRY_SUPPLY_1)
+        .unwrap();
+    r.price(2, &r.ustry, USTRY_MANIPULATED);
+    r.attacker_does(p, BORROW, &r.usdc, USDC_BORROW_1).unwrap();
+    breaker.trip(&r.ustry); // too late for the first loan, in time for the second
+    r.attacker_does(p, SUPPLY_COLLATERAL, &r.ustry, USTRY_SUPPLY_2)
+        .unwrap();
+    assert!(r.attacker_does(p, BORROW, &r.xlm, XLM_BORROW_2).is_err());
 }

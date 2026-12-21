@@ -5,13 +5,14 @@
 It is a Soroban contract that reads Reflector, RedStone and Chainlink on Stellar, takes the median, and **refuses** to answer when prices are stale, missing or manipulated.
 
 [![CI](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/contract%20tests-48%20passing-2b5cff)
+![tests](https://img.shields.io/badge/contract%20tests-55%20passing-2b5cff)
 ![network](https://img.shields.io/badge/Stellar-testnet-0b1020)
 ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
 - **Live site:** https://price-guard-theta.vercel.app (the board reads the live guard from testnet in your browser)
 - **Proof on testnet:** see [Testnet proof](#testnet-proof): every scenario links to its transaction
 - **For whoever creates the next Blend pool:** [Guard Oracle](#an-oracle-for-new-blend-pools) is a SEP-40 oracle, tested against the real Blend v2 pool contract
+- **For Blend pools that already exist:** [Pool Breaker](#a-breaker-for-pools-that-already-exist) lets anyone pause borrowing when the pool's price disagrees with a Price Guard
 - **Built for:** [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail)
 
 > **Status:** testnet only. The live guard reads real oracle feeds; the attack scenarios use mock oracles, because we do not control the real ones. The lending demo computes limits and moves no tokens. Details in [What is real](#what-is-real-and-what-is-not).
@@ -67,7 +68,7 @@ Testnet addresses and where each interface comes from: [`docs/ORACLES.md`](docs/
 
 ## An oracle for new Blend pools
 
-A Blend pool takes **one oracle address** and calls SEP-40 `lastprice(Asset::Stellar(token))` and `decimals()`. [`contracts/guard-oracle`](contracts/guard-oracle/src/lib.rs) is that oracle: each asset is priced by its own Price Guard, and when a guard refuses, `lastprice` returns `None`, so the pool stops instead of lending on a bad price. Blend [fixes a pool's oracle when the pool is created](https://docs.blend.capital/pool-creators/selecting-an-oracle), so this is for **new pools**; an existing pool would have to migrate. Blend's docs also recommend combining several price sources.
+A Blend pool takes **one oracle address** and calls SEP-40 `lastprice(Asset::Stellar(token))` and `decimals()`. [`contracts/guard-oracle`](contracts/guard-oracle/src/lib.rs) is that oracle: each asset is priced by its own Price Guard, and when a guard refuses, `lastprice` returns `None`, so the pool stops instead of lending on a bad price. Blend [fixes a pool's oracle when the pool is created](https://docs.blend.capital/pool-creators/selecting-an-oracle), so this is for **new pools**. Existing pools can use [Pool Breaker](#a-breaker-for-pools-that-already-exist). Blend's docs also recommend combining several price sources.
 
 Because a pool cannot change its oracle, the oracle should not change underneath it either. Guard Oracle can be frozen too, and it refuses to freeze until every guard behind it is frozen.
 
@@ -95,6 +96,25 @@ The tokens are worthless test tokens and the oracles are mocks; the replay gives
 | Every feed 2 hours old | **keeps lending** | stops lending |
 
 Run it: `cargo test -p guard-oracle --test blend`. It runs in CI on every push.
+
+## A breaker for pools that already exist
+
+A Blend pool can never change its oracle, but it can change its admin. [`contracts/pool-breaker`](contracts/pool-breaker/src/lib.rs) is a contract to hand that role to:
+
+| Call | Who | What it does |
+|---|---|---|
+| `trip(asset)` | anyone | pauses borrowing if the price the pool is using is too far from a Price Guard's, or if the guard's own sources disagree |
+| `reset()` | anyone | lifts the pause once every watched price agrees and a cooldown has passed; Blend's own backstop rules then decide the status |
+| `release(new_admin)` | owner | hands the admin role back. This is the owner's only power |
+
+While paused, users can still supply, repay and withdraw. The breaker uses Blend's *admin* on-ice status, because the ordinary one can be lifted by anyone through the pool's `update_status`.
+
+Tested against the real Blend v2 pool contract: with the breaker tripped, a pool stuck on the manipulated oracle still believes USTRY is worth $106.74 and refuses both February loans.
+
+**Its limits:**
+- It is a race. A loan taken before someone calls `trip` goes through ([there is a test for this](contracts/guard-oracle/tests/blend.rs)). It needs somebody watching; Guard Oracle does not.
+- Whoever can move the pool's price can also cause a pause. That stops new borrowing for a while, but takes no money.
+- While the breaker is admin, the owner cannot add or change reserves without taking the role back first.
 
 ## Testnet proof
 
@@ -130,7 +150,7 @@ stellar contract invoke --network testnet --source <any-funded-key> \
 Requirements: Rust (stable) with the `wasm32v1-none` target, Node 22, and the Stellar CLI v23 or newer.
 
 ```bash
-# contracts: 48 tests, including the Blend pool tests (CI also runs cargo fmt --check and clippy)
+# contracts: 55 tests, including the Blend pool tests (CI also runs cargo fmt --check and clippy)
 cargo test
 
 # build the WASM
@@ -150,7 +170,7 @@ No environment variables or secrets are needed. The deploy script generates its 
 
 ## Tests
 
-`cargo test` runs 48 tests across the workspace. Highlights:
+`cargo test` runs 55 tests across the workspace. Highlights:
 
 | Test | Shows |
 |---|---|
@@ -168,6 +188,9 @@ No environment variables or secrets are needed. The deploy script generates its 
 | `known_limit_a_colluding_majority_wins` | documents what a median **cannot** stop |
 | `february_2026_hack_drains_the_single_oracle_pool` | real Blend v2 pool: the YieldBlox loans go through on one manipulated oracle |
 | `february_2026_hack_fails_against_the_guarded_pool` | the same loans are refused; honest borrowing still works |
+| `breaker_stops_the_february_hack_on_an_existing_pool` | with no signatures at all, a stranger pauses the pool and both hack loans fail |
+| `breaker_cannot_be_used_to_harass_a_healthy_pool` | honest prices, small gaps and stale feeds cannot trip it |
+| `known_limit_a_loan_taken_before_the_trip_goes_through` | documents that the breaker is a race |
 | `pumping_one_oracle_drains_the_naive_pool_but_not_the_guarded_one` | real Blend v2 pool: single oracle lends 300k USDC, Guard Oracle refuses |
 | `stale_oracles_stop_the_guarded_pool` | real Blend v2 pool: keeps lending on 2h-old prices unless guarded |
 | `speaks_sep40_through_the_client_blend_uses` | Guard Oracle answers through a verbatim copy of `sep-40-oracle`'s client |
@@ -194,6 +217,7 @@ See [`contracts/lending-demo`](contracts/lending-demo/src/lib.rs) for a complete
 | Attack scenarios | **Mock oracles** ([`contracts/mock-oracle`](contracts/mock-oracle/src/lib.rs)) that an admin controls, because we do not control the real oracles |
 | Lending demo | Computes a borrow limit and emits an event. **Moves no tokens** |
 | Guard Oracle (SEP-40) | Real, tested, deployed to testnet. The Blend comparison runs in the test suite and on testnet, against pools made from Blend's own unmodified WASM. We deployed those pools ourselves, with mock oracles and test tokens; no third-party pool uses Guard Oracle yet |
+| Pool Breaker | Real, tested against Blend's own pool WASM. **Not deployed to testnet yet**, and no live pool uses it |
 | RedStone / Chainlink adapters | Written against their published interfaces ([docs/ORACLES.md](docs/ORACLES.md)). If a deployed contract differs, that source reads as `Unavailable`, never as a price |
 | Mainnet | Not deployed |
 
@@ -212,6 +236,7 @@ contracts/
   price-guard/     the guard: src/lib.rs (algorithm), src/sources.rs (oracle adapters), src/test.rs
   mock-oracle/     admin-controlled SEP-40 oracle for the attack demo
   lending-demo/    borrow-limit consumer that only trusts the guard
+  pool-breaker/    circuit breaker for existing Blend pools: anyone can trip or reset it
   replay-attacker/ borrower for the testnet hack replay: records Lent or Refused on chain
   guard-oracle/    SEP-40 oracle over Price Guard (for new Blend pools); tests/blend.rs
 scripts/deploy-testnet.sh   deploy + freeze + scenarios + self-check

@@ -1,0 +1,15 @@
+[package]
+name = "pool-breaker"
+description = "Circuit breaker for existing Blend v2 pools: anyone can pause borrowing when the pool oracle disagrees with a Price Guard."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+

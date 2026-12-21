@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Replay the YieldBlox hack on Stellar testnet against two real Blend v2 pools.
+# Replay the YieldBlox hack on Stellar testnet against real Blend v2 pools.
 #
 # Deploys Blend's own unmodified contracts (contracts/guard-oracle/tests/fixtures/blend),
-# creates two identical pools that differ only in their oracle, and sends the hack's loans
-# to both. docs/YIELDBLOX.md explains where the numbers come from.
+# creates three identical pools and sends the hack's loans to each:
+#   single-oracle  trusts the oracle that gets manipulated
+#   guarded        trusts Guard Oracle
+#   breaker        trusts the manipulated oracle too, but its admin is a Pool Breaker
+# docs/YIELDBLOX.md explains where the numbers come from.
 #
 # Needs: stellar CLI (v23+), built WASM in target/wasm32v1-none/release/, jq.
 # Output: deployments/yieldblox-replay.json
@@ -31,6 +34,7 @@ USTRY_HONEST=10574237
 USTRY_MANIPULATED=1067372830
 XLM_PRICE=1609348
 # --- Ours: liquidity per pool, and one 0.90 risk factor for every asset
+BREAKER_COOLDOWN=60 # short, so the script can show the reset
 USDC_LIQUIDITY=15000000000000
 XLM_LIQUIDITY=1100000000000000
 ONE=10000000
@@ -139,11 +143,21 @@ new_pool() { # new_pool <name> <oracle> <salt>   -> POOL, POOL_TX
 new_pool single-oracle "$MANIPULATED" 11; NAIVE_POOL="$POOL"; NAIVE_POOL_TX="$POOL_TX"
 new_pool guarded "$GUARD_ORACLE" 12; GUARDED_POOL="$POOL"; GUARDED_POOL_TX="$POOL_TX"
 
+new_pool breaker "$MANIPULATED" 13; BREAKER_POOL="$POOL"; BREAKER_POOL_TX="$POOL_TX"
+
+log "Handing the breaker pool's admin role to a Pool Breaker"
+deploy pool_breaker "$WASM_DIR/pool_breaker.wasm" -- --config "$(jq -nc --arg o "$ADMIN" --arg p "$BREAKER_POOL" \
+  --arg u "$USTRY" --arg x "$XLM" --arg c "$USDC" --argjson g "$GUARDS" --argjson cd "$BREAKER_COOLDOWN" '
+  { owner: $o, pool: $p, guards: {($c): $g.USDC, ($x): $g.XLM, ($u): $g.USTRY}, max_deviation_bps: 500, cooldown: $cd }')"
+BREAKER="$DEPLOYED"
+invoke breaker_propose "$BREAKER_POOL" -- propose_admin --new_admin "$BREAKER"
+invoke breaker_accept "$BREAKER" -- accept_admin; HANDOVER_TX="$LAST_TX"
+
 # ---------------------------------------------------------------- the attack
 log "Deploying the attacker and giving it the USTRY used in the hack, once per pool"
 deploy attacker "$WASM_DIR/replay_attacker.wasm" -- --admin "$ADMIN"; ATTACKER="$DEPLOYED"
 invoke attacker_funds "$USTRY" -- transfer --from "$ADMIN" --to "$ATTACKER" \
-  --amount "$((2 * (USTRY_SUPPLY_1 + USTRY_SUPPLY_2)))"
+  --amount "$((3 * (USTRY_SUPPLY_1 + USTRY_SUPPLY_2)))"
 
 STEPS="[]"
 record() { # record <pool> <step> <outcome-json>
@@ -160,6 +174,7 @@ borrow() { # borrow <pool-name> <pool-id> <step> <asset> <amount>
   record "$1" "$3" "$RUN_OUT"
 }
 
+supply breaker "$BREAKER_POOL" supply_1 "$USTRY_SUPPLY_1"
 log "Control: at honest prices both pools refuse the first loan"
 supply single-oracle "$NAIVE_POOL" supply_1 "$USTRY_SUPPLY_1"
 supply guarded "$GUARDED_POOL" supply_1 "$USTRY_SUPPLY_1"
@@ -180,6 +195,26 @@ done
 log "The guarded pool still lends what the real collateral supports"
 borrow guarded "$GUARDED_POOL" honest_loan "$USDC" "$((100000 * ONE))"
 
+log "Breaker pool: an unrelated account pulls the breaker, then the attack arrives"
+BYSTANDER="$KEY-bystander"
+stellar keys generate "$BYSTANDER" --network "$NETWORK" --fund --overwrite >/dev/null 2>&1 || \
+  stellar keys fund "$BYSTANDER" --network "$NETWORK"
+KEY="$BYSTANDER" invoke breaker_trip "$BREAKER" -- trip --asset "$USTRY"
+TRIPPED_AT="$(date +%s)"
+record breaker trip "$RUN_OUT"
+borrow breaker "$BREAKER_POOL" borrow_1 "$USDC" "$USDC_BORROW_1"
+supply breaker "$BREAKER_POOL" supply_2 "$USTRY_SUPPLY_2"
+borrow breaker "$BREAKER_POOL" borrow_2 "$XLM" "$XLM_BORROW_2"
+
+log "The price recovers, the cooldown passes, and the same bystander reopens the pool"
+set_price recover "$MANIPULATED" "$USTRY" "$USTRY_HONEST"; RECOVER_TX="$LAST_TX"
+while [ "$(date +%s)" -lt $((TRIPPED_AT + BREAKER_COOLDOWN + 15)) ]; do sleep 5; done
+KEY="$BYSTANDER" invoke breaker_reset "$BREAKER" -- reset
+record breaker reset "$RUN_OUT"
+borrow breaker "$BREAKER_POOL" honest_loan "$USDC" "$((100000 * ONE))"
+
+invoke left_usdc_breaker "$USDC" -- balance --id "$BREAKER_POOL"; BREAKER_USDC="$(unquote)"
+invoke left_xlm_breaker "$XLM" -- balance --id "$BREAKER_POOL"; BREAKER_XLM="$(unquote)"
 invoke left_usdc_naive "$USDC" -- balance --id "$NAIVE_POOL"; NAIVE_USDC="$(unquote)"
 invoke left_xlm_naive "$XLM" -- balance --id "$NAIVE_POOL"; NAIVE_XLM="$(unquote)"
 invoke left_usdc_guarded "$USDC" -- balance --id "$GUARDED_POOL"; GUARDED_USDC="$(unquote)"
@@ -192,6 +227,8 @@ jq -n --arg network "$NETWORK" --arg at "$(date -u +%FT%TZ)" --arg admin "$ADMIN
   --arg guard_oracle "$GUARD_ORACLE" --argjson guards "$GUARDS" --arg attacker "$ATTACKER" \
   --arg np "$NAIVE_POOL" --arg nt "$NAIVE_POOL_TX" --arg gp "$GUARDED_POOL" --arg gt "$GUARDED_POOL_TX" \
   --arg nu "$NAIVE_USDC" --arg nx "$NAIVE_XLM" --arg gu "$GUARDED_USDC" --arg gx "$GUARDED_XLM" \
+  --arg bp "$BREAKER_POOL" --arg bt "$BREAKER_POOL_TX" --arg bu "$BREAKER_USDC" --arg bx "$BREAKER_XLM" \
+  --arg breaker "$BREAKER" --arg bystander "$(stellar keys address "$BYSTANDER")" --arg handover "$HANDOVER_TX" --arg recover "$RECOVER_TX" \
   --arg usdc0 "$USDC_LIQUIDITY" --arg xlm0 "$XLM_LIQUIDITY" \
   --arg manipulate "$MANIPULATE_TX" --argjson steps "$STEPS" --args '
 {
@@ -199,25 +236,29 @@ jq -n --arg network "$NETWORK" --arg at "$(date -u +%FT%TZ)" --arg admin "$ADMIN
   blend: { pool_wasm_hash: $hash, pool_factory: $factory, backstop: $backstop },
   tokens: { TUSDC: $usdc, TXLM: $xlm, TUSTRY: $ustry, TBLND: $blnd },
   oracles: { mocks: $ARGS.positional, manipulated: $ARGS.positional[2], guard_oracle: $guard_oracle, guards: $guards },
-  attacker: $attacker, manipulate_tx: $manipulate,
+  attacker: $attacker, manipulate_tx: $manipulate, recover_tx: $recover,
+  breaker: { id: $breaker, admin_handover_tx: $handover, tripped_and_reset_by: $bystander },
   liquidity_before: { usdc: $usdc0, xlm: $xlm0 },
   pools: {
     "single-oracle": { id: $np, create_tx: $nt, usdc_after: $nu, xlm_after: $nx },
-    guarded: { id: $gp, create_tx: $gt, usdc_after: $gu, xlm_after: $gx }
+    guarded: { id: $gp, create_tx: $gt, usdc_after: $gu, xlm_after: $gx },
+    breaker: { id: $bp, create_tx: $bt, usdc_after: $bu, xlm_after: $bx }
   },
   steps: $steps
 }' "${MOCKS[@]}" > "$OUT"
 
 log "Checking every step matched its expected outcome"
-# 1205 is Blend's InvalidHf: the position would not be healthy enough for the loan.
+# Blend errors: 1205 InvalidHf, the collateral does not support the loan; 1206 InvalidPoolStatus,
+# borrowing is paused. `reset` returns pool status 1, active.
 EXPECTED='{"single-oracle":{"supply_1":"Supplied","control":{"Refused":1205},"borrow_1":"Lent","supply_2":"Supplied","borrow_2":"Lent"},
-  "guarded":{"supply_1":"Supplied","control":{"Refused":1205},"borrow_1":{"Refused":1205},"supply_2":"Supplied","borrow_2":{"Refused":1205},"honest_loan":"Lent"}}'
+  "guarded":{"supply_1":"Supplied","control":{"Refused":1205},"borrow_1":{"Refused":1205},"supply_2":"Supplied","borrow_2":{"Refused":1205},"honest_loan":"Lent"},
+  "breaker":{"supply_1":"Supplied","trip":{"Deviates":999408},"borrow_1":{"Refused":1206},"supply_2":"Supplied","borrow_2":{"Refused":1206},"reset":1,"honest_loan":"Lent"}}'
 ACTUAL=$(jq -c 'reduce .steps[] as $s ({}; .[$s.pool][$s.step] = $s.outcome)' "$OUT")
 if ! jq -e --argjson a "$ACTUAL" '. == $a' <<<"$EXPECTED" >/dev/null; then
   echo "✖ Unexpected outcome. Got: $ACTUAL" >&2
   exit 1
 fi
-if ! jq -e '[.manipulate_tx, .steps[].tx] | all(length == 64)' "$OUT" >/dev/null; then
+if ! jq -e '[.manipulate_tx, .recover_tx, .steps[].tx] | all(length == 64)' "$OUT" >/dev/null; then
   echo "⚠ some transaction hashes could not be read from CLI output; see $LOG_DIR" >&2
 fi
 

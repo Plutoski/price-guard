@@ -1,8 +1,8 @@
 name: Replay YieldBlox hack on testnet
 
 # Manual: Actions tab -> "Replay YieldBlox hack on testnet" -> "Run workflow".
-# Creates two real Blend v2 pools on Stellar testnet with a fresh throwaway key and sends the
-# February 2026 hack's loans to both. Does not touch the live guard. Never pushes commits.
+# Creates three real Blend v2 pools on Stellar testnet with a fresh throwaway key and sends the
+# February 2026 hack's loans to each. Does not touch the live guard. Never pushes commits.
 on:
   workflow_dispatch:
 
