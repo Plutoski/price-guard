@@ -5,7 +5,7 @@
 It is a Soroban contract that reads Reflector, RedStone and Chainlink on Stellar, takes the median, and **refuses** to answer when prices are stale, missing or manipulated.
 
 [![CI](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/contract%20tests-56%20passing-2b5cff)
+![tests](https://img.shields.io/badge/contract%20tests-70%20passing-2b5cff)
 ![network](https://img.shields.io/badge/Stellar-testnet-0b1020)
 ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
@@ -164,7 +164,7 @@ Requirements: Rust (stable) with the `wasm32v1-none` target, Node 22, and the St
 # the demo: the February hack against three Blend pools, printed step by step (Rust only)
 ./demo.sh
 
-# contracts: 56 tests, including the Blend pool tests (CI also runs cargo fmt --check and clippy)
+# contracts: 70 tests, including the Blend pool tests (CI also runs cargo fmt --check and clippy)
 cargo test
 
 # build the WASM
@@ -184,7 +184,7 @@ No environment variables or secrets are needed. The deploy script generates its 
 
 ## Tests
 
-`cargo test` runs 56 tests across the workspace. Highlights:
+`cargo test` runs 70 tests across the workspace. Highlights:
 
 | Test | Shows |
 |---|---|
@@ -204,6 +204,8 @@ No environment variables or secrets are needed. The deploy script generates its 
 | `february_2026_hack_fails_against_the_guarded_pool` | the same loans are refused; honest borrowing still works |
 | `breaker_stops_the_february_hack_on_an_existing_pool` | with no signatures at all, a stranger pauses the pool and both hack loans fail |
 | `breaker_cannot_be_used_to_harass_a_healthy_pool` | honest prices, small gaps and stale feeds cannot trip it |
+| `breaker_can_trip_again_after_blend_froze_and_reopened_the_pool` | the breaker follows the pool's real status, not its own memory |
+| `random_lies_never_move_the_price_out_of_the_band` | random lying minorities never push an answer outside the allowed band |
 | `known_limit_a_loan_taken_before_the_trip_goes_through` | documents that the breaker is a race |
 | `pumping_one_oracle_drains_the_naive_pool_but_not_the_guarded_one` | real Blend v2 pool: single oracle lends 300k USDC, Guard Oracle refuses |
 | `stale_oracles_stop_the_guarded_pool` | real Blend v2 pool: keeps lending on 2h-old prices unless guarded |
@@ -239,7 +241,8 @@ See [`contracts/lending-demo`](contracts/lending-demo/src/lib.rs) for a complete
 - A median protects against a **minority** of bad sources. If most configured oracles collude or share a broken upstream, the guard follows them (there is a test for this). "Independent" is the operator's job: two feeds that read the same thin market are really one source.
 - Until `freeze()` is called, the admin can replace every oracle. The live testnet guard is frozen at deploy.
 - An asset with only one price source cannot be guarded.
-- Not audited.
+- **Not audited.** Our own [security self-review](docs/SECURITY.md) found and fixed three bugs, and lists the risks that remain.
+- While a guard refuses, a Blend pool on Guard Oracle cannot do anything that needs that price, which from reading the code includes liquidations.
 - `report()` and `get_price()` make one cross-contract call per source (max 8), so cost grows with the source count.
 - Timestamps above 10¹¹ are treated as milliseconds. That is a heuristic, documented in `sources.rs`.
 

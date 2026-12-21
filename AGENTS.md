@@ -15,7 +15,7 @@ Needs Rust stable. No key, account, network node or environment variable. It rep
 ```bash
 cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
-cargo test                              # 56 tests
+cargo test                              # 70 tests
 cd web && npm ci && npm run lint && npm run build
 ```
 
@@ -31,6 +31,7 @@ Building WASM also needs `rustup target add wasm32v1-none` and the Stellar CLI: 
 | `contracts/guard-oracle/tests/blend.rs` | tests against Blend's unmodified WASM, and the demo |
 | `contracts/lending-demo`, `mock-oracle`, `replay-attacker` | demo and test tooling only |
 | `deployments/*.json` | testnet contract IDs and transaction hashes, written by the scripts |
+| `docs/SECURITY.md` | the self-review: what was found, fixed and accepted |
 | `docs/YIELDBLOX.md` | the replay: steps, sources, and which inputs are ours |
 
 ## Rules for changes

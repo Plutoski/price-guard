@@ -448,6 +448,7 @@ struct Replay {
     naive_pool: Address,
     guarded_pool: Address,
     guards: Map<Address, Address>,
+    backstop: Address,
     admin: Address,
     attacker: Address,
 }
@@ -522,6 +523,7 @@ impl Replay {
             naive_pool,
             guarded_pool,
             guards,
+            backstop,
             admin,
             attacker,
         };
@@ -867,6 +869,128 @@ fn only_the_owner_can_take_the_pool_back() {
     assert_eq!(pool.get_admin(), breaker.address);
     pool.accept_admin();
     assert_eq!(pool.get_admin(), r.admin);
+}
+
+/// Self-review finding 1. The owner takes a paused pool back, reopens it, then hands it to the
+/// breaker again. The breaker must still be able to pause it.
+#[test]
+fn breaker_can_trip_again_after_the_owner_took_the_pool_back_and_reopened_it() {
+    let r = Replay::new(0_9000000);
+    let breaker = with_breaker(&r);
+    let pool = pool::Client::new(&r.env, &r.naive_pool);
+    r.price(2, &r.ustry, USTRY_MANIPULATED);
+    breaker.trip(&r.ustry);
+
+    breaker.release(&r.admin);
+    pool.accept_admin();
+    pool.set_status(&0);
+    pool.propose_admin(&breaker.address);
+    breaker.accept_admin();
+
+    breaker.trip(&r.ustry); // the price is still wrong
+    assert_eq!(pool.get_config().status, ADMIN_ON_ICE);
+    r.attacker_does(&r.naive_pool, SUPPLY_COLLATERAL, &r.ustry, USTRY_SUPPLY_1)
+        .unwrap();
+    assert!(r
+        .attacker_does(&r.naive_pool, BORROW, &r.usdc, USDC_BORROW_1)
+        .is_err());
+}
+
+/// Self-review finding 1, second path. Blend itself moves a paused pool to frozen when 75% of
+/// its backstop is queued for withdrawal, and back to active when the queue empties.
+#[test]
+fn breaker_can_trip_again_after_blend_froze_and_reopened_the_pool() {
+    const FROZEN: u32 = 5;
+    let r = Replay::new(0_9000000);
+    let breaker = with_breaker(&r);
+    let pool = pool::Client::new(&r.env, &r.naive_pool);
+    let backstop = backstop::Client::new(&r.env, &r.backstop);
+    r.price(2, &r.ustry, USTRY_MANIPULATED);
+    breaker.trip(&r.ustry);
+
+    let shares = 40_000 * ONE; // of 50,000
+    backstop.queue_withdrawal(&r.admin, &r.naive_pool, &shares);
+    assert_eq!(pool.update_status(), FROZEN);
+    backstop.dequeue_withdrawal(&r.admin, &r.naive_pool, &shares);
+    assert_eq!(pool.update_status(), ACTIVE, "Blend reopened it");
+
+    breaker.trip(&r.ustry);
+    assert_eq!(pool.get_config().status, ADMIN_ON_ICE);
+}
+
+/// `reset` may only undo the breaker's own pause, never a stricter one set by the pool's admin.
+#[test]
+fn reset_never_loosens_an_admin_freeze() {
+    const ADMIN_FROZEN: u32 = 4;
+    let r = Replay::new(0_9000000);
+    let breaker = with_breaker(&r);
+    let pool = pool::Client::new(&r.env, &r.naive_pool);
+    r.price(2, &r.ustry, USTRY_MANIPULATED);
+    breaker.trip(&r.ustry);
+    breaker.release(&r.admin);
+    pool.accept_admin();
+    pool.set_status(&ADMIN_FROZEN);
+    pool.propose_admin(&breaker.address);
+    breaker.accept_admin();
+
+    r.env.ledger().with_mut(|l| l.timestamp += COOLDOWN);
+    all_prices(&r, USTRY_HONEST);
+    assert_eq!(breaker.reset(), ADMIN_FROZEN);
+    assert_eq!(pool.get_config().status, ADMIN_FROZEN);
+    assert!(!breaker.is_tripped());
+}
+
+#[test]
+fn breaker_settings_have_limits() {
+    let env = Env::default();
+    let accepted = |guards: u32, max_deviation_bps: u32, cooldown: u64| {
+        let mut map = Map::new(&env);
+        for _ in 0..guards {
+            map.set(Address::generate(&env), Address::generate(&env));
+        }
+        let config = BreakerConfig {
+            owner: Address::generate(&env),
+            pool: Address::generate(&env),
+            guards: map,
+            max_deviation_bps,
+            cooldown,
+        };
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            env.register(PoolBreaker, (config,))
+        }))
+        .is_ok()
+    };
+    const WEEK: u64 = 604_800;
+    assert!(accepted(1, 50, 0) && accepted(16, 5_000, WEEK));
+    assert!(!accepted(0, 500, 0), "nothing watched");
+    assert!(!accepted(17, 500, 0), "too many to check in one call");
+    assert!(!accepted(1, 49, 0), "too tight");
+    assert!(!accepted(1, 5_001, 0), "too loose");
+    assert!(!accepted(1, 500, WEEK + 1), "paused for too long");
+}
+
+/// The limit itself is allowed, a pool price of zero is no evidence, and the breaker reports
+/// and keeps itself alive while tripped.
+#[test]
+fn breaker_boundaries() {
+    use soroban_sdk::testutils::storage::Instance as _;
+    let r = Replay::new(0_9000000);
+    let breaker = with_breaker(&r);
+    for i in 0..3 {
+        r.price(i, &r.ustry, 10 * ONE);
+    }
+    r.price(2, &r.ustry, 0);
+    assert_eq!(breaker.check(&r.ustry), Check::Unknown);
+    r.price(2, &r.ustry, 10 * ONE + ONE / 2); // exactly 5%
+    assert_eq!(breaker.check(&r.ustry), Check::Agrees(500));
+    r.price(2, &r.ustry, 11 * ONE);
+    r.env.ledger().with_mut(|l| l.sequence_number += 450_000);
+    breaker.trip(&r.ustry);
+    assert!(breaker.is_tripped());
+    let ttl = r
+        .env
+        .as_contract(&breaker.address, || r.env.storage().instance().get_ttl());
+    assert_eq!(ttl, 500_000);
 }
 
 /// Documents what the breaker cannot do: it is a race.

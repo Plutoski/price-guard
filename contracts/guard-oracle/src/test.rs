@@ -189,3 +189,70 @@ fn an_empty_oracle_cannot_be_frozen() {
     o.remove_feed(&Asset::Stellar(w.token.clone()));
     assert!(o.try_freeze().is_err());
 }
+
+#[test]
+fn limits_and_state_are_reported() {
+    use soroban_sdk::testutils::storage::Instance as _;
+    let w = world();
+    let c = GuardOracleClient::new(&w.env, &w.oracle);
+    assert!(!c.is_frozen());
+    assert_eq!(c.resolution(), 1);
+    let new = |decimals: u32| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let usd = Asset::Other(Symbol::new(&w.env, "USD"));
+            w.env.register(GuardOracle, (&w.admin, decimals, usd))
+        }))
+        .is_ok()
+    };
+    assert!(new(18) && !new(19));
+
+    let guard = c.feed(&Asset::Stellar(w.token.clone())).unwrap();
+    for _ in 1..crate::MAX_FEEDS {
+        c.set_feed(&Asset::Stellar(Address::generate(&w.env)), &guard);
+    }
+    let extra = Asset::Stellar(Address::generate(&w.env));
+    assert!(c.try_set_feed(&extra, &guard).is_err(), "map is full");
+    c.set_feed(&Asset::Stellar(w.token.clone()), &guard); // remapping still works
+
+    let ttl = w
+        .env
+        .as_contract(&w.oracle, || w.env.storage().instance().get_ttl());
+    assert!(ttl >= 100_000, "{ttl}");
+}
+
+#[test]
+fn rescale_goes_both_ways() {
+    use crate::rescale;
+    assert_eq!(rescale(5, 7, 7), Some(5));
+    assert_eq!(rescale(12_345, 4, 2), Some(123));
+    assert_eq!(rescale(12_345, 2, 4), Some(1_234_500));
+    assert_eq!(rescale(i128::MAX, 0, 1), None);
+}
+
+/// $0.00000000000001 is a price at 14 decimals and zero at 7. Zero must never leave the oracle.
+#[test]
+fn a_price_too_small_to_show_is_no_price() {
+    let w = world();
+    let token = MockAsset::Stellar(w.token.clone());
+    let mut sources = Vec::new(&w.env);
+    for _ in 0..2 {
+        let id = w.env.register(MockOracle, (&w.admin, 14u32));
+        MockOracleClient::new(&w.env, &id).set_price(&token, &1, &NOW);
+        sources.push_back(Feed {
+            source: Source::Sep40(id, GuardAsset::Stellar(w.token.clone())),
+            max_age: 600,
+        });
+    }
+    let config = Config {
+        sources,
+        max_future_drift: 60,
+        max_deviation_bps: 200,
+        min_sources: 2,
+        decimals: 14,
+    };
+    let guard = w.env.register(PriceGuard, (&w.admin, config));
+    let c = GuardOracleClient::new(&w.env, &w.oracle);
+    let asset = Asset::Stellar(w.token.clone());
+    c.set_feed(&asset, &guard);
+    assert_eq!(c.lastprice(&asset), None);
+}

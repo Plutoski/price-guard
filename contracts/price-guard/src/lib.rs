@@ -34,7 +34,8 @@ pub const MAX_FUTURE_DRIFT: u64 = 3_600;
 /// Storage lifetime: when under ~1 week of ledgers remain, extend to ~1 month.
 const TTL_THRESHOLD: u32 = 100_000;
 const TTL_EXTEND_TO: u32 = 500_000;
-/// Highest output precision supported.
+/// Highest output precision supported. Prices are also compared at this precision, so that few
+/// output decimals can never round a disagreement away.
 pub const MAX_DECIMALS: u32 = 18;
 
 #[contracterror]
@@ -318,9 +319,9 @@ pub(crate) fn evaluate(env: &Env, c: &Config) -> Report {
             continue;
         };
         ts[i] = r.timestamp;
-        let scaled = sources::rescale(r.price, r.decimals, c.decimals);
+        let scaled = sources::rescale(r.price, r.decimals, MAX_DECIMALS);
         match scaled {
-            Some(p) if p > 0 => price[i] = p,
+            Some(p) if output(p, c) > 0 => price[i] = p,
             _ => {
                 status[i] = Status::InvalidPrice;
                 continue;
@@ -377,7 +378,7 @@ pub(crate) fn evaluate(env: &Env, c: &Config) -> Report {
                 }
             }
             report.verdict = Verdict::Accepted;
-            report.price = final_price;
+            report.price = output(final_price, c);
             report.used = agreeing;
             report.spread_bps = spread;
         } else {
@@ -388,12 +389,17 @@ pub(crate) fn evaluate(env: &Env, c: &Config) -> Report {
     for i in 0..n {
         report.sources.push_back(SourceReport {
             status: status[i],
-            price: price[i],
+            price: output(price[i], c),
             timestamp: ts[i],
             deviation_bps: dev[i],
         });
     }
     report
+}
+
+/// From comparison precision down to the configured output decimals (`validate` caps them).
+fn output(price: i128, c: &Config) -> i128 {
+    price / 10i128.pow(MAX_DECIMALS - c.decimals)
 }
 
 /// Median of `values[i]` where `status[i] == want`. Caller guarantees at least one.

@@ -113,7 +113,7 @@ pub enum BreakerError {
     NotWatched = 21,
     /// The prices do not justify pausing the pool.
     PricesAgree = 22,
-    /// Borrowing is already paused by the breaker, or the pool is frozen.
+    /// Borrowing is already paused by an admin, or the pool is frozen.
     AlreadyPaused = 23,
     /// The breaker did not pause this pool.
     NotTripped = 24,
@@ -216,9 +216,10 @@ impl PoolBreaker {
         let config = config(&env);
         let pool = PoolClient::new(&env, &config.pool);
         let pool_config = pool.get_config();
-        // Statuses above on-ice are stricter than ours; never loosen them.
+        // Ask the pool, not our own record of the last trip: Blend's backstop rules or a former
+        // admin may have reopened it since. Statuses above on-ice are stricter; never loosen them.
         let pausable = pool_config.status <= ACTIVE || pool_config.status == ON_ICE;
-        if is_tripped(&env) || !pausable {
+        if !pausable {
             panic_with_error!(&env, BreakerError::AlreadyPaused);
         }
         let check = compare(&env, &config, &pool_config.oracle, &asset);
@@ -249,16 +250,20 @@ impl PoolBreaker {
             panic_with_error!(&env, BreakerError::CoolingDown);
         }
         let pool = PoolClient::new(&env, &config.pool);
-        let oracle = pool.get_config().oracle;
+        let PoolConfig { oracle, status, .. } = pool.get_config();
         for asset in config.guards.keys() {
             if !matches!(compare(&env, &config, &oracle, &asset), Check::Agrees(_)) {
                 panic_with_error!(&env, BreakerError::StillDisagree);
             }
         }
         env.storage().instance().remove(&Key::TrippedAt);
-        // `update_status` cannot leave an admin status, so step down to plain on-ice first.
-        pool.set_status(&ON_ICE);
-        let status = pool.update_status();
+        let status = if status == ADMIN_ON_ICE {
+            // `update_status` cannot reopen an admin status, so step down to plain on-ice first.
+            pool.set_status(&ON_ICE);
+            pool.update_status()
+        } else {
+            status // the pool has moved on since the trip: only forget our pause
+        };
         extend_ttl(&env);
         Reset {
             pool: config.pool,
@@ -287,6 +292,7 @@ impl PoolBreaker {
         compare(&env, &config, &oracle, &asset)
     }
 
+    /// A trip has not been reset yet. The pool's own status says whether borrowing is paused.
     pub fn is_tripped(env: Env) -> bool {
         is_tripped(&env)
     }

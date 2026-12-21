@@ -584,3 +584,210 @@ fn known_limit_a_colluding_majority_wins() {
     let g = guard(&s, &config(&s, 2));
     assert_eq!(g.get_price().price, BTC_PRICE * 10);
 }
+
+// ---------------------------------------------------------------- self-review, December 2026
+
+/// Finding 2. A guard set up with few decimals must not round a disagreement away.
+/// $1.06 and $1.94 are both "1" at zero decimals.
+#[test]
+fn low_output_decimals_do_not_hide_a_disagreement() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|l| l.timestamp = NOW);
+    let admin = Address::generate(&env);
+    let btc = Symbol::new(&env, "BTC");
+    let mut sources = Vec::new(&env);
+    for p in [1_0600000i128, 1_9400000] {
+        let id = env.register(MockOracle, (&admin, 7u32));
+        MockOracleClient::new(&env, &id).set_price(&MockAsset::Other(btc.clone()), &p, &NOW);
+        sources.push_back(Feed {
+            source: Source::Sep40(id, Asset::Other(btc.clone())),
+            max_age: 600,
+        });
+    }
+    let config = Config {
+        sources,
+        max_future_drift: 60,
+        max_deviation_bps: 200,
+        min_sources: 2,
+        decimals: 0,
+    };
+    let guard = PriceGuardClient::new(&env, &env.register(PriceGuard, (&admin, config)));
+    assert_eq!(guard.try_get_price(), Err(Ok(GuardError::SourcesDisagree)),);
+}
+
+/// Random oracles, random lies. While honest fresh sources outnumber the liars, no answer may
+/// leave the honest price by more than the allowed band, and refusing is always allowed.
+#[test]
+fn random_lies_never_move_the_price_out_of_the_band() {
+    let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+    let mut rnd = move |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    let (mut answered, mut refused) = (0, 0);
+    for _ in 0..300 {
+        let env = Env::default();
+        env.mock_all_auths();
+        env.cost_estimate().budget().reset_unlimited();
+        env.ledger().with_mut(|l| l.timestamp = NOW);
+        let admin = Address::generate(&env);
+        let btc = Symbol::new(&env, "BTC");
+        let n = 3 + rnd(6) as u32; // 3..=8 sources
+        let quorum = n / 2 + 1;
+        let liars = rnd((n - quorum + 1) as u64) as u32;
+        let honest = 1_000_000 + rnd(1_000_000_000_000) as i128; // 7 decimals
+        let mut sources = Vec::new(&env);
+        for i in 0..n {
+            let (price, ts) = if i < liars {
+                let lie = match rnd(6) {
+                    0 => 0,
+                    1 => -honest,
+                    2 => i128::MAX,
+                    3 => 1,
+                    4 => honest * 103 / 100, // just past the band
+                    _ => 1 + rnd(u64::MAX) as i128,
+                };
+                (
+                    lie,
+                    [NOW, NOW - 601, NOW + 61, 0, u64::MAX][rnd(5) as usize],
+                )
+            } else {
+                // honest feeds differ by up to 0.2% and may be stale
+                let p = honest + honest * (rnd(41) as i128 - 20) / 10_000;
+                (
+                    p,
+                    if rnd(5) == 0 {
+                        NOW - 5_000
+                    } else {
+                        NOW - rnd(600)
+                    },
+                )
+            };
+            let id = env.register(MockOracle, (&admin, 7u32));
+            MockOracleClient::new(&env, &id).set_price(&MockAsset::Other(btc.clone()), &price, &ts);
+            sources.push_back(Feed {
+                source: Source::Sep40(id, Asset::Other(btc.clone())),
+                max_age: 600,
+            });
+        }
+        let config = Config {
+            sources,
+            max_future_drift: 60,
+            max_deviation_bps: 200,
+            min_sources: quorum,
+            decimals: 7,
+        };
+        let guard = PriceGuardClient::new(&env, &env.register(PriceGuard, (&admin, config)));
+        match guard.try_get_price() {
+            Ok(Ok(p)) => {
+                answered += 1;
+                let off = (p.price - honest).abs() * 10_000 / honest;
+                assert!(off <= 220, "{off} bps off: {n} sources, {liars} liars");
+                assert!(p.used >= quorum);
+                assert!(p.timestamp >= NOW - 600 && p.timestamp <= NOW + 60);
+            }
+            Err(Ok(_)) => refused += 1,
+            other => panic!("neither a price nor a typed refusal: {other:?}"),
+        }
+    }
+    assert!(answered > 60 && refused > 20, "{answered} / {refused}");
+}
+
+#[test]
+fn median_matches_a_sorted_reference() {
+    use Status::{Stale, Used};
+    let mut seed = 88_172_645_463_325_252u64;
+    for round in 0..4_000usize {
+        let (mut v, mut st, mut kept) = ([0i128; 8], [Stale; 8], std::vec::Vec::new());
+        for i in 0..8 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            v[i] = 1 + (seed % if round % 2 == 0 { 9 } else { u64::MAX }) as i128;
+            if i == 0 || seed & 0x1_0000 != 0 {
+                st[i] = Used;
+                kept.push(v[i]);
+            }
+        }
+        kept.sort();
+        let k = kept.len();
+        let want = if k % 2 == 1 {
+            kept[k / 2]
+        } else {
+            (kept[k / 2 - 1] + kept[k / 2]) / 2
+        };
+        assert_eq!(median(&v, &st, 8, Used), want, "{kept:?}");
+    }
+    // two values whose sum does not fit in an i128
+    let mut v = [0i128; 8];
+    v[0] = i128::MAX;
+    v[1] = i128::MAX - 2;
+    let mut st = [Stale; 8];
+    st[0] = Used;
+    st[1] = Used;
+    assert_eq!(median(&v, &st, 8, Used), i128::MAX - 1);
+}
+
+#[test]
+fn deviation_and_unit_boundaries_are_exact() {
+    use crate::sources::{rescale, to_seconds};
+    assert_eq!(deviation_bps(10_200, 10_000), 200);
+    assert_eq!(deviation_bps(9_800, 10_000), 200);
+    assert_eq!(deviation_bps(1, 0), u32::MAX);
+    assert_eq!(deviation_bps(i128::MAX, 1), u32::MAX);
+    assert_eq!(deviation_bps(1_000_000_000_000, 1), u32::MAX); // fits an i128, not a u32
+    assert_eq!(deviation_bps(u32::MAX as i128, 10_000), u32::MAX - 10_000);
+    assert_eq!(to_seconds(100_000_000_000), 100_000_000_000);
+    assert_eq!(to_seconds(100_000_001_000), 100_000_001);
+    assert_eq!(rescale(12_345, 4, 2), Some(123));
+    assert_eq!(rescale(12_345, 2, 4), Some(1_234_500));
+    assert_eq!(rescale(1, 60, 18), None);
+}
+
+#[test]
+fn reading_the_price_keeps_the_guard_alive() {
+    use soroban_sdk::testutils::storage::Instance as _;
+    let s = setup(3, 14);
+    for i in 0..3 {
+        set(&s, i, BTC_PRICE, NOW);
+    }
+    let g = guard(&s, &config(&s, 2));
+    s.env.ledger().with_mut(|l| l.sequence_number += 450_000);
+    g.get_price();
+    let ttl = s
+        .env
+        .as_contract(&g.address, || s.env.storage().instance().get_ttl());
+    assert_eq!(ttl, 500_000);
+}
+
+#[test]
+fn values_exactly_on_a_limit_are_accepted() {
+    let s = setup(3, 14);
+    let mut c = config(&s, 2);
+    set(&s, 0, BTC_PRICE, NOW + c.max_future_drift);
+    set(&s, 1, BTC_PRICE, NOW);
+    let edge = BTC_PRICE + BTC_PRICE * c.max_deviation_bps as i128 / 10_000;
+    set(&s, 2, edge, NOW);
+    assert_eq!(guard(&s, &c).get_price().used, 3);
+
+    let week = 604_800;
+    c.sources = Vec::from_array(
+        &s.env,
+        [0, 1].map(|i| Feed {
+            max_age: week,
+            ..c.sources.get(i).unwrap()
+        }),
+    );
+    guard(&s, &c); // accepted by the constructor
+    c.sources = Vec::from_array(
+        &s.env,
+        [0, 1].map(|i| Feed {
+            max_age: week + 1,
+            ..c.sources.get(i).unwrap()
+        }),
+    );
+    assert_rejected(&s, &c);
+}
