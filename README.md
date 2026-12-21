@@ -144,7 +144,7 @@ See [`contracts/lending-demo`](contracts/lending-demo/src/lib.rs) for a complete
 | Piece | State |
 |---|---|
 | Price Guard contract (median, staleness, deviation, quorum, three oracle adapters) | Real, tested, deployed to **testnet** |
-| Live guard reading Reflector, RedStone, Chainlink BTC/USD | Real testnet feeds. Testnet feeds can update slowly, so a source may show `Stale`; the board shows that honestly |
+| Live guard reading Reflector, RedStone, Chainlink BTC/USD | Real testnet feeds. Testnet feeds update slowly (we saw 30 to 60 minute gaps), so the live guard accepts prices up to **2 hours** old; the attack-demo guard uses **10 minutes**. A source past its limit shows `Stale` on the board |
 | Attack scenarios | **Mock oracles** ([`contracts/mock-oracle`](contracts/mock-oracle/src/lib.rs)) that an admin controls, because real oracles can't be manipulated on demand |
 | Lending demo | Computes a borrow limit and emits an event. **Moves no tokens** |
 | Guard Oracle (SEP-40) | Real, tested, deployed to testnet. The Blend comparison runs in the test suite against Blend's own pool WASM; we did not deploy a Blend pool on testnet |

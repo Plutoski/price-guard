@@ -67,7 +67,7 @@ log "Deploying LIVE guard (Reflector + RedStone + Chainlink, BTC/USD)"
 LIVE_CONFIG=$(jq -nc \
   --arg r "$REFLECTOR_CEX" --arg rs "$REDSTONE_BTC" --arg cl "$CHAINLINK_PROXY" --arg id "$CHAINLINK_BTC_ID" '
   { sources: [ {Sep40: [$r, {Other: "BTC"}]}, {RedStoneFeed: $rs}, {Chainlink: [$cl, $id]} ],
-    max_age: 3600, max_future_drift: 120, max_deviation_bps: 200, min_sources: 2, decimals: 14 }')
+    max_age: 7200, max_future_drift: 120, max_deviation_bps: 200, min_sources: 2, decimals: 14 }')
 deploy live_guard price_guard.wasm -- --admin "$ADMIN" --config "$LIVE_CONFIG"
 LIVE_GUARD="$DEPLOYED"; LIVE_GUARD_TX="$LAST_TX"
 deploy live_demo lending_demo.wasm -- --guard "$LIVE_GUARD" --ltv_bps 5000
