@@ -1,0 +1,17 @@
+[package]
+name = "mock-oracle"
+description = "A SEP-40 price oracle whose prices are set by an admin. Used only for the attack demo."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

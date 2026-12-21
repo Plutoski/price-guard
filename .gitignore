@@ -1,0 +1,9 @@
+target/
+node_modules/
+.next/
+.vercel/
+.env
+.env.local
+*.log
+.stellar/
+test_snapshots/

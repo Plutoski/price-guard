@@ -1,0 +1,18 @@
+[package]
+name = "price-guard"
+description = "Multi-oracle price guard for Soroban: median of Reflector / RedStone / Chainlink, refuses stale or disagreeing prices."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+mock-oracle = { path = "../mock-oracle" }

@@ -1,0 +1,19 @@
+[package]
+name = "lending-demo"
+description = "Minimal borrow-limit calculator that only trusts prices from the Price Guard."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+price-guard = { path = "../price-guard" }
+mock-oracle = { path = "../mock-oracle" }
