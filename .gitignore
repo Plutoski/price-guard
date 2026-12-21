@@ -7,3 +7,7 @@ node_modules/
 *.log
 .stellar/
 test_snapshots/
+.hallmark/
+web/.hallmark/
+web/next-env.d.ts
+*.tsbuildinfo
