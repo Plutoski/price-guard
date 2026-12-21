@@ -89,7 +89,7 @@ While paused, users can still supply, repay and withdraw. The breaker uses Blend
 
 Blend v2.1 pools run [the same pool code with a new backstop](https://github.com/blend-capital/blend-ui/pull/238), so the breaker fits both.
 
-Tested against the real Blend v2 pool contract: with the breaker tripped, a pool stuck on the manipulated oracle still believes USTRY is worth $106.74 and refuses both February loans. On testnet, [a second account with no role in the pool tripped it](https://stellar.expert/explorer/testnet/tx/465822e32be6982c238a150278764250bda77030b1114c197061387798b7a725), both loans were refused, and once the price recovered [the same account reopened the pool](https://stellar.expert/explorer/testnet/tx/fb0c41fe83aae3eae8735efafd4c2a900c8634c81cd3d8c9067b83bc68a5e1ac).
+Tested against the real Blend v2 pool contract: with the breaker tripped, a pool stuck on the manipulated oracle still believes USTRY is worth $106.74 and refuses both February loans. On testnet, [a second account with no role in the pool tripped it](https://stellar.expert/explorer/testnet/tx/3178689a9bd4430272bf597c313ad0074b744d2819bf7fc8c1f4340597edb42a), both loans were refused, and once the price recovered [the same account reopened the pool](https://stellar.expert/explorer/testnet/tx/2c2b05a625a17e2026c406a68dc510026300a823e2882afbb0726135be5db44b).
 
 **Its limits:**
 - It is a race. A loan taken before someone calls `trip` goes through ([there is a test for this](contracts/guard-oracle/tests/blend.rs)). It needs somebody watching; Guard Oracle does not.
@@ -106,15 +106,15 @@ Because a pool cannot change its oracle, the oracle should not change underneath
 
 **The February hack, replayed on Stellar testnet with its on-chain amounts and prices.** One oracle reports USTRY at $106.74 instead of $1.06. Every answer below links to its transaction, refusals included:
 
-| Loan | Pool on one oracle [`CATM5L…ITLB`](https://stellar.expert/explorer/testnet/contract/CATM5LL6TTAEX547HGMG4THMVVS5SJJKOK2ZR53CPKXVS2I6Z2PXITLB) | Pool on Guard Oracle [`CBJDY3…AM5X`](https://stellar.expert/explorer/testnet/contract/CBJDY3TEGRA4AASAJGBPGOLWTDR4UAJRCKKLFZMCIWXYHN3L6LC5AM5X) | Pool on one oracle, breaker tripped [`CASOXY…GNAE`](https://stellar.expert/explorer/testnet/contract/CASOXYDPRJGMJTHLIOV2X2A3CRYGHHTFXJ24GYXF4HP725A6OF4SGNAE) |
+| Loan | Pool on one oracle [`CCIO7F…D34V`](https://stellar.expert/explorer/testnet/contract/CCIO7FEDUL43GEQKECDXPDCJUCTFNK3TUI2OMANU3UW7GT7JES4TD34V) | Pool on Guard Oracle [`CA6BRS…6IKD`](https://stellar.expert/explorer/testnet/contract/CA6BRSZU66CZ4W6DKMVLDA2T2W2QFJGN2KGWRDNBBKCCBTWZTISP6IKD) | Pool on one oracle, breaker tripped [`CDLQKE…EXB6`](https://stellar.expert/explorer/testnet/contract/CDLQKEF7LCQ27MNVTSE6CRTVAUGIYLM67XRXODOQKSAIT5YEFRAPEXB6) |
 |---|---|---|---|
-| Control at the honest price: 1,000,196 USDC against 13,003 USTRY | [refused](https://stellar.expert/explorer/testnet/tx/ab1ca7f62260a7695211e4caf32e4fa2928e0c313ef6399327980a3b24fb6356) | [refused](https://stellar.expert/explorer/testnet/tx/786b677311d40b3f69821706613f5049657a933f2bf3f50f3b62abacf638fad3) | |
-| Same loan once one oracle [reports $106.74](https://stellar.expert/explorer/testnet/tx/dc157cc102fe0365daf9fcaf54995fa56f49f7322de90cf1a393c15a88cfe5f6) | **[lent](https://stellar.expert/explorer/testnet/tx/9c753818d9686f024a4635e644ed4c0bdd50a32617d277606fda55c23baa5f49)** | [refused](https://stellar.expert/explorer/testnet/tx/05c4dc3856f9ccba5885015d7fc4302ee6ae6614b15d5ce687bec82b693c542d) | [refused](https://stellar.expert/explorer/testnet/tx/5f70ebe7b1c1610f96cfc0cd33fce0a3acba2b4906e77bc6c1c15908ce80fa74) |
-| 61,249,278 XLM after 140,000 more USTRY | **[lent](https://stellar.expert/explorer/testnet/tx/ec60c47dddddaf7b9f20c6b676917beb5bb05f9fdc14c2b024dc2674c8cd62f4)** | [refused](https://stellar.expert/explorer/testnet/tx/68ac75ad6334293545da0ccef45b1d51ec653399cc35b937cc2bb06ac81faa99) | [refused](https://stellar.expert/explorer/testnet/tx/94402756137aa9f473df7722326130ebad3fdb83b6ecd5ac37a3ab028f5505a8) |
-| Honest loan: 100,000 USDC | | [lent](https://stellar.expert/explorer/testnet/tx/799f9c61f01de4be8f39af9be906184d679fa5fdd459e2d4fff81c5fc8dcf39e) | [lent](https://stellar.expert/explorer/testnet/tx/1223e0bb6dc9fe78e88172eb184e164fbcaa193afc2464cdd793d505f58221b1) after reset |
+| Control at the honest price: 1,000,196 USDC against 13,003 USTRY | [refused](https://stellar.expert/explorer/testnet/tx/7bd6c112b2589a0cb16f5743b15da61917d81302671df1e5dbb3c31f54b206e9) | [refused](https://stellar.expert/explorer/testnet/tx/cd03dc86f48af6dfb96d2ab8c6731d2df0bf9d29f4d5768873f9acf461313717) | |
+| Same loan once one oracle [reports $106.74](https://stellar.expert/explorer/testnet/tx/7075df8d80ed23b7d6ec073d8143e40fb22d3df183aef9d4aade2b177c7b5487) | **[lent](https://stellar.expert/explorer/testnet/tx/429cc43a9bac5f5abeb6f2fb4bcecfea1c6832afd8973b30520f8c2585a3085a)** | [refused](https://stellar.expert/explorer/testnet/tx/0108e23ea3e6a6e31c2b8daaaffbeab24a7c3fa49d6f2ea39bb9da2f6f5fcfab) | [refused](https://stellar.expert/explorer/testnet/tx/802b8f838220b8c16b5e4c9d69b332702af4a9986b8c2a54f0db32998bffa109) |
+| 61,249,278 XLM after 140,000 more USTRY | **[lent](https://stellar.expert/explorer/testnet/tx/8245d9e2b80de2447dee4852ee653ee892559aa3ac6cbcc8ba8e222d77038e8a)** | [refused](https://stellar.expert/explorer/testnet/tx/d671777ae226aad859bb93aada6c379282d75188c236f97d8b263e9c076af3cd) | [refused](https://stellar.expert/explorer/testnet/tx/4038198f070226fef1d928f5354bacf54e3d0e63425b80369ab9b38602ee1d5e) |
+| Honest loan: 100,000 USDC | | [lent](https://stellar.expert/explorer/testnet/tx/61006f23888247014a5fcbf7919b7767c968c12183fcaf2a814a5c495dbafc9c) | [lent](https://stellar.expert/explorer/testnet/tx/e2b763a60cb55db3c703a2ba08b432c6b012e541339871499f145ab42d24c62e) after reset |
 | Lost by the pool | **$10.86M** in test tokens, against $162k of collateral | $0 | $0 |
 
-**See it happen in one transaction:** open [the refused 61M XLM loan](https://stellar.expert/explorer/testnet/tx/68ac75ad6334293545da0ccef45b1d51ec653399cc35b937cc2bb06ac81faa99) and click the double arrow beside `borrow(…)`. The third oracle answers `1067372830` ($106.74), the USTRY guard answers `10574237` ($1.06) with `used: 2`, and Blend refuses with error 1205. The explorer's status says "Successful" because the attempt was recorded; the pool lent nothing.
+**See it happen in one transaction:** open [the refused 61M XLM loan](https://stellar.expert/explorer/testnet/tx/d671777ae226aad859bb93aada6c379282d75188c236f97d8b263e9c076af3cd) and click the double arrow beside `borrow(…)`. The third oracle answers `1067372830` ($106.74), the USTRY guard answers `10574237` ($1.06) with `used: 2`, and Blend refuses with error 1205. The explorer's status says "Successful" because the attempt was recorded; the pool lent nothing.
 
 The tokens are worthless test tokens and the oracles are mocks; the replay gives USTRY two honest ones beside the manipulated one. Sources, and which inputs are ours: [docs/YIELDBLOX.md](docs/YIELDBLOX.md).
 
@@ -133,16 +133,16 @@ Run by the **Deploy to testnet** workflow ([`.github/workflows/deploy-testnet.ym
 
 | Contract / scenario | Expected | Result | Transaction |
 |---|---|---|---|
-| Live guard [`CAF4EE…Y2Y3`](https://stellar.expert/explorer/testnet/contract/CAF4EENEJSRJKEG2ZM6SKAFEPZV65MAOZC32XWT7EYI4LPMI7J3FY2Y3) (Reflector + RedStone + Chainlink BTC/USD) | deployed | `report()`: 3 of 3 oracles used, guarded price $44,750.26, spread 0.17% | [`e4c24f6d…`](https://stellar.expert/explorer/testnet/tx/e4c24f6df87550e3ce4cc9bd50c9ffdcad5d13fd62bccb2a79a69bb7385dbf9b) |
-| Live guard, `freeze()` | settings permanent | `is_frozen()` = true | [`e63bd547…`](https://stellar.expert/explorer/testnet/tx/e63bd54713aee883bca98b4761eaeaaa4cc6e3487c646e7a82985392cf5e1c52) |
-| Live Guard Oracle [`CB4Z32…S6CN`](https://stellar.expert/explorer/testnet/contract/CB4Z32WP4BNZIWOLHVZ4UGHYPG6XYQITXYWWMYFM4FEXKPISHXLTS6CN), `lastprice(BTC)` | guarded price | $44,750.26 at 7 decimals | [`ea0e7856…`](https://stellar.expert/explorer/testnet/tx/ea0e7856964f06636b87a744eb6b098d65a3b1e0140a7f2cb03c91a278ccc087) (set_feed) |
-| Live Guard Oracle, `freeze()` | feed map permanent | `is_frozen()` = true | [`0e37b38a…`](https://stellar.expert/explorer/testnet/tx/0e37b38ae83706be5f0bf89d7413e323b6ef444f36c9fae05a34f4d38ac62858) |
-| Control: three healthy oracles agree | approve | approved: lend $50,000 (3 oracles used) | [`0c9b0381…`](https://stellar.expert/explorer/testnet/tx/0c9b03812a6c15cf9a5ed6a486e4027840f0c603319b1b6ce00c5e51a9806432) |
-| One oracle pumped 10x | approve at honest price | approved: lend $50,005 (2 oracles used) | [`651542d4…`](https://stellar.expert/explorer/testnet/tx/651542d4a96247ba6641e3f6e66144b2e2ba0f7e391777e2695692da015d9a1f) |
-| Two oracles 2h stale | refuse (code 2) | refused, code 2; Guard Oracle `lastprice` = none | [`8b343838…`](https://stellar.expert/explorer/testnet/tx/8b343838ec37b2e2930a0d12b21a15159f3d759ef64a64bb7e4ccbc293b15c61) |
-| One down, two 20% apart | refuse (code 3) | refused, code 3; Guard Oracle `lastprice` = none | [`f79e15d6…`](https://stellar.expert/explorer/testnet/tx/f79e15d6da8421965f5445cec621751506a429811bc69081607d2cd10c3d4b8a) |
+| Live guard [`CBGEX2…5K3N`](https://stellar.expert/explorer/testnet/contract/CBGEX2HSJNSFEZSE2SZ5ULE72P5M7KFOE3VL5UA5PUWTWHHBZUGG5K3N) (Reflector + RedStone + Chainlink BTC/USD) | deployed | `report()`: 3 of 3 oracles used, guarded price $44,974.15, spread 0.16% | [`711a3026…`](https://stellar.expert/explorer/testnet/tx/711a302626eb3f28820521cbbdd7bd624ef57b7489b9f4d250ebb8c1212a0fcf) |
+| Live guard, `freeze()` | settings permanent | `is_frozen()` = true | [`cc949354…`](https://stellar.expert/explorer/testnet/tx/cc949354c30d8d073736cd0bfb4fff9857a3ccac15f6e8bb4f9892be0fea66f3) |
+| Live Guard Oracle [`CBQTOM…TYE7`](https://stellar.expert/explorer/testnet/contract/CBQTOMF52IRAQ5U7AHFXULZQKWOPNXVNZJPYKSOGRBLP46UBUSMLTYE7), `lastprice(BTC)` | guarded price | $44,974.15 at 7 decimals | [`01e01e1d…`](https://stellar.expert/explorer/testnet/tx/01e01e1ddac6c407ab9df9977f636f4065376a3baa57d306dfd5b74476340d3b) (set_feed) |
+| Live Guard Oracle, `freeze()` | feed map permanent | `is_frozen()` = true | [`1556cd49…`](https://stellar.expert/explorer/testnet/tx/1556cd49e4ce3ed6ded261ccbe63a99bc0bfe84256848920571341feaeef872c) |
+| Control: three healthy oracles agree | approve | approved: lend $50,000 (3 oracles used) | [`46ea644c…`](https://stellar.expert/explorer/testnet/tx/46ea644c01e6a93165ac098b6d25a003ecfd53d8deb30aa685b6babfd79c5edb) |
+| One oracle pumped 10x | approve at honest price | approved: lend $50,005 (2 oracles used) | [`d57cdf73…`](https://stellar.expert/explorer/testnet/tx/d57cdf7383b8a5735a0b52735f1be9bb1504aa07a6c190e41bc44f579d7a7f54) |
+| Two oracles 2h stale | refuse (code 2) | refused, code 2; Guard Oracle `lastprice` = none | [`10106d5a…`](https://stellar.expert/explorer/testnet/tx/10106d5a581938795f6805b86f94116de78e6f9f7c8e9ab4d3b692c4ffa67115) |
+| One down, two 20% apart | refuse (code 3) | refused, code 3; Guard Oracle `lastprice` = none | [`0129e5dd…`](https://stellar.expert/explorer/testnet/tx/0129e5dd5a8f1c9649659cf61eb3b6a441194146b81ace490cad016a0d8d594b) |
 
-Deployed 2026-12-21 20:17 UTC. Testnet BTC prices are test data, not market prices.
+Deployed 2026-12-21 23:16 UTC. Testnet BTC prices are test data, not market prices.
 
 ## Try it
 
@@ -153,7 +153,7 @@ Deployed 2026-12-21 20:17 UTC. Testnet BTC prices are test data, not market pric
 ```bash
 # the live guard's verdict right now
 stellar contract invoke --network testnet --source <any-funded-key> \
-  --id CAF4EENEJSRJKEG2ZM6SKAFEPZV65MAOZC32XWT7EYI4LPMI7J3FY2Y3 -- report
+  --id CBGEX2HSJNSFEZSE2SZ5ULE72P5M7KFOE3VL5UA5PUWTWHHBZUGG5K3N -- report
 ```
 
 ## How to run

@@ -61,7 +61,7 @@ Know these before using the contracts.
 
 ## Which code is on testnet
 
-The testnet contracts linked in the README were deployed **before** this review and do not contain the fixes above. The recorded transactions are unaffected: in that run the pool was tripped once, was not handed back in between, and every guard used 7 decimals or more.
+The testnet contracts linked in the README and in [YIELDBLOX.md](YIELDBLOX.md) were built from commit `3a3ce98`, which contains all three fixes: [deploy run](https://github.com/Plutoski/price-guard/actions/runs/50922494414), [replay run](https://github.com/Plutoski/price-guard/actions/runs/50922576592). The demo video shows an earlier run, made before the fixes; its records are in [`deployments/video`](../deployments/video).
 
 ## Reporting a problem
 
