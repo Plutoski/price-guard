@@ -5,6 +5,8 @@ import raw from "../../data/testnet.json";
 
 export const REPO_URL = "https://github.com/Plutoski/price-guard";
 export const HACKATHON_URL = "https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail";
+export const INCIDENT_URL =
+  "https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain";
 export const RPC_URL = "https://soroban-testnet.stellar.org";
 export const EXPLORER = "https://stellar.expert/explorer/testnet";
 

@@ -2,6 +2,7 @@ import LiveBoard from "@/components/LiveBoard";
 import {
   EXPLORER,
   HACKATHON_URL,
+  INCIDENT_URL,
   REFUSAL_REASONS,
   REPO_URL,
   type Scenario,
@@ -75,6 +76,41 @@ export default function Home() {
           <LiveBoard guard={d?.live.guard ?? null} reader={d?.admin ?? null} snapshot={d?.live.report_at_deploy ?? null} />
         </section>
 
+        {/* ---------------------------------------------------------------- blend */}
+        <section className="blend container" aria-labelledby="blend-title">
+          <div className="blend__text">
+            <h2 id="blend-title">One bad price cost $10M.</h2>
+            <p className="lead">
+              In February a manipulated price <a href={INCIDENT_URL}>drained a Blend pool</a> on Stellar. We attacked
+              two real Blend v2 pool contracts with a pumped price.
+            </p>
+            <a className="btn" href={`${REPO_URL}/blob/main/contracts/guard-oracle/tests/blend.rs`}>
+              Read the test
+            </a>
+          </div>
+          <table className="versus">
+            <thead>
+              <tr>
+                <th scope="col">Attack on 1 BTC of collateral</th>
+                <th scope="col">One oracle</th>
+                <th scope="col">Guard Oracle</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">One feed pumped 10x</th>
+                <td data-bad="true">Lends $300,000</td>
+                <td>Refuses; $50,000 still works</td>
+              </tr>
+              <tr>
+                <th scope="row">Feeds two hours old</th>
+                <td data-bad="true">Keeps lending</td>
+                <td>Stops lending</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
         {/* ---------------------------------------------------------------- workflow */}
         <section className="flow container" aria-labelledby="flow-title">
           <h2 id="flow-title">Four checks before a price leaves.</h2>
@@ -127,7 +163,7 @@ export default function Home() {
 
             <li className="stage">
               <h3>3. Vote out the outlier.</h3>
-              <p>Take the median. Anything 2% away is set aside.</p>
+              <p>Take the median. Drop anything over 2% away.</p>
               <table className="vote">
                 <tbody>
                   <tr>
@@ -164,7 +200,7 @@ export default function Home() {
         {/* ---------------------------------------------------------------- attack runs */}
         <section id="runs" className="band band--ink" aria-labelledby="runs-title">
           <div className="container">
-            <h2 id="runs-title">Four attacks, run on testnet.</h2>
+            <h2 id="runs-title">One control, three attacks.</h2>
             <p className="band__lead">
               A lending demo asks the guard how much it may lend against 1 BTC at 50% loan to value.
             </p>
@@ -198,40 +234,6 @@ export default function Home() {
           </div>
         </section>
 
-        {/* ---------------------------------------------------------------- blend */}
-        <section className="blend container" aria-labelledby="blend-title">
-          <div className="blend__text">
-            <h2 id="blend-title">Swap one address in a Blend pool.</h2>
-            <p className="lead">
-              Guard Oracle speaks SEP-40. Same attack, real Blend v2 pool:
-            </p>
-            <a className="btn" href={`${REPO_URL}/blob/main/contracts/guard-oracle/tests/blend.rs`}>
-              Read the test
-            </a>
-          </div>
-          <table className="versus">
-            <thead>
-              <tr>
-                <th scope="col">Attack on 1 BTC of collateral</th>
-                <th scope="col">One oracle</th>
-                <th scope="col">Guard Oracle</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">One feed pumped 10x</th>
-                <td data-bad="true">Lends $300,000</td>
-                <td>Refuses; $50,000 still works</td>
-              </tr>
-              <tr>
-                <th scope="row">Feeds two hours old</th>
-                <td data-bad="true">Keeps lending</td>
-                <td>Stops lending</td>
-              </tr>
-            </tbody>
-          </table>
-        </section>
-
         {/* ---------------------------------------------------------------- truth table */}
         <section className="truth container" aria-labelledby="truth-title">
           <h2 id="truth-title">What is real, what is staged.</h2>
@@ -242,7 +244,7 @@ export default function Home() {
             </li>
             <li className="truth__cell">
               <h3>Attack runs</h3>
-              <p>Mock oracles we control. Reflector cannot be pumped.</p>
+              <p>Mock oracles, because we do not control the real ones.</p>
             </li>
             <li className="truth__cell">
               <h3>Blend result</h3>

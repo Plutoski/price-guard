@@ -31,7 +31,7 @@ Next.js app that reads the live guard's `report()` from testnet RPC in the brows
 shows each source, the verdict, and links every claim to stellar.expert.
 
 ## Honest limits (to state in README)
-- Testnet only. Mock oracles are used for attack scenarios (you can't manipulate Reflector).
+- Testnet only. Mock oracles are used for attack scenarios (we do not control the real ones).
 - Lending demo moves no tokens.
 - Source decoding for RedStone/Chainlink is written against their published interfaces; a source
   that fails to decode is treated as "unavailable", never as a price.

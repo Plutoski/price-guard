@@ -1,24 +1,30 @@
 # Price Guard
 
-**One price, three oracles, no blind trust.** A Soroban contract that reads Reflector, RedStone and Chainlink on Stellar, takes the median, and **refuses** to answer when prices are stale, missing or manipulated.
+**In February 2026, one manipulated price [drained more than $10M](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain) from a lending pool on Stellar.** Price Guard makes independent oracles agree before a contract can use a price.
+
+It is a Soroban contract that reads Reflector, RedStone and Chainlink on Stellar, takes the median, and **refuses** to answer when prices are stale, missing or manipulated.
 
 [![CI](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/contract%20tests-33%20passing-2b5cff)
+![tests](https://img.shields.io/badge/contract%20tests-44%20passing-2b5cff)
 ![network](https://img.shields.io/badge/Stellar-testnet-0b1020)
 ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
 - **Live site:** https://price-guard-theta.vercel.app (the board reads the live guard from testnet in your browser)
 - **Proof on testnet:** see [Testnet proof](#testnet-proof): every scenario links to its transaction
-- **Drop-in for Blend:** [Guard Oracle](#drop-in-for-blend-pools) is a SEP-40 oracle, tested against the real Blend v2 pool contract
+- **For whoever creates the next Blend pool:** [Guard Oracle](#an-oracle-for-new-blend-pools) is a SEP-40 oracle, tested against the real Blend v2 pool contract
 - **Built for:** [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail)
 
-> **Status:** testnet only. The live guard reads real oracle feeds; the attack scenarios use mock oracles we control (you cannot pump Reflector). The lending demo computes limits and moves no tokens. Details in [What is real](#what-is-real-and-what-is-not).
+> **Status:** testnet only. The live guard reads real oracle feeds; the attack scenarios use mock oracles, because we do not control the real ones. The lending demo computes limits and moves no tokens. Details in [What is real](#what-is-real-and-what-is-not).
 
 ---
 
 ## The problem
 
-Most lending and trading contracts trust **one** oracle. When that feed stops updating, or one source is manipulated, the contract keeps lending against a wrong price. Stellar now has three oracle families (Reflector, RedStone, and Chainlink since October 2026), each with a different interface, decimal scale and timestamp unit, so using more than one is real work.
+On 22 February 2026 an attacker manipulated the thin USTRY/USDC market on Stellar's DEX. Reflector reported the price it saw, and the YieldBlox DAO pool on Blend v2 lent [61.2M XLM and 1M USDC](https://blockaid.io/blog/73-quarantined-how-blockaid-and-stellar-validators-contained-a-10m-price-manipulation-attack) against the inflated collateral. Neither Blend's contracts nor Reflector's were broken. The pool trusted a single price source, and nothing compared it with a second one.
+
+That comparison is what Price Guard does. With an independent second source, a price that far out is refused. Without one, the guard cannot be set up at all, because it requires at least two.
+
+Doing this by hand is real work. Stellar now has three oracle families (Reflector, RedStone, and Chainlink since October 2026), each with a different interface, decimal scale and timestamp unit.
 
 ## What Price Guard does
 
@@ -37,6 +43,7 @@ Most lending and trading contracts trust **one** oracle. When that feed stops up
 
 - `get_price() -> Result<GuardedPrice, GuardError>`: the price your contract uses, or a typed refusal.
 - `report() -> Report`: per-source status (`Used`, `Unavailable`, `Stale`, `FutureTimestamp`, `InvalidPrice`, `Outlier`) plus the verdict. This powers the website's live board.
+- `freeze()`: makes the settings permanent. After that nobody, the admin included, can change which oracles are trusted.
 - A source that can't be read (wrong interface, no data, overflow) is **never** turned into a price. It is marked `Unavailable`.
 
 **Why Stellar's oracles are load-bearing here:** remove the oracle reads and the contract has nothing to guard. The adapters in [`contracts/price-guard/src/sources.rs`](contracts/price-guard/src/sources.rs) call:
@@ -49,9 +56,20 @@ Most lending and trading contracts trust **one** oracle. When that feed stops up
 
 Testnet addresses and where each interface comes from: [`docs/ORACLES.md`](docs/ORACLES.md).
 
-## Drop-in for Blend pools
+### Settings that would defeat the guard are rejected
 
-A Blend pool takes **one oracle address** and calls SEP-40 `lastprice(Asset::Stellar(token))` and `decimals()`. [`contracts/guard-oracle`](contracts/guard-oracle/src/lib.rs) is that oracle: each asset is priced by its own Price Guard, and when a guard refuses, `lastprice` returns `None`, so the pool stops instead of lending on a bad price. Switching a pool to it is one address change.
+| Rule | The attack it stops |
+|---|---|
+| Each oracle contract may appear once | one bad oracle listed twice forms its own quorum |
+| `min_sources` is at least 2 and a strict majority | a minority answers while the honest feeds are down |
+| Every feed has its own `max_age` | a slow feed's long limit hides a fast feed that stopped |
+| `freeze()`, and an event on every change | an admin key quietly swaps the oracles |
+
+## An oracle for new Blend pools
+
+A Blend pool takes **one oracle address** and calls SEP-40 `lastprice(Asset::Stellar(token))` and `decimals()`. [`contracts/guard-oracle`](contracts/guard-oracle/src/lib.rs) is that oracle: each asset is priced by its own Price Guard, and when a guard refuses, `lastprice` returns `None`, so the pool stops instead of lending on a bad price. Blend [fixes a pool's oracle when the pool is created](https://docs.blend.capital/pool-creators/selecting-an-oracle), so this is for **new pools**; an existing pool would have to migrate. Blend's docs also recommend combining several price sources.
+
+Because a pool cannot change its oracle, the oracle should not change underneath it either. Guard Oracle can be frozen too, and it refuses to freeze until every guard behind it is frozen.
 
 [`tests/blend.rs`](contracts/guard-oracle/tests/blend.rs) runs the **unmodified Blend v2 pool WASM** (from `blend-contract-sdk` 2.25.0, MIT, [fixtures](contracts/guard-oracle/tests/fixtures/blend/README.md)) with two identical pools, 1,000,000 USDC of liquidity, and an attacker holding 1 BTC worth $100,000:
 
@@ -94,7 +112,7 @@ stellar contract invoke --network testnet --source <any-funded-key> \
 Requirements: Rust (stable) with the `wasm32v1-none` target, Node 22, and the Stellar CLI v23 or newer.
 
 ```bash
-# contracts: 33 tests, including the Blend pool test (CI also runs cargo fmt --check and clippy)
+# contracts: 44 tests, including the Blend pool test (CI also runs cargo fmt --check and clippy)
 cargo test
 
 # build the WASM
@@ -111,17 +129,22 @@ No environment variables or secrets are needed. The deploy script generates its 
 
 ## Tests
 
-`cargo test` runs 33 tests across the four contracts. Highlights:
+`cargo test` runs 44 tests across the four contracts. Highlights:
 
 | Test | Shows |
 |---|---|
 | `a_manipulated_source_is_voted_out` | a +50% feed is marked `Outlier`; the price comes from the honest median |
-| `a_pumped_oracle_cannot_inflate_the_loan` | a 10x pump leaves the borrow limit unchanged |
+| `a_pumped_oracle_cannot_inflate_the_loan` | a 10x pump on one of three feeds leaves the borrow limit at the honest price |
 | `too_many_stale_sources_are_refused` | `NotEnoughFreshSources`, no price returned |
 | `two_disagreeing_sources_are_refused` | `SourcesDisagree`, and `report().price == 0` |
 | `reads_redstone_and_chainlink_formats` | U256 / milliseconds and I256 / 18 decimals normalise to the same price |
 | `wrong_interface_is_unavailable_not_a_crash` | pointing a source at the wrong contract can't break the guard |
-| `invalid_configs_are_rejected`, `only_admin_can_change_config` | config safety |
+| `one_oracle_listed_twice_cannot_form_a_quorum` | the same contract is rejected even under another asset name or adapter |
+| `a_minority_cannot_answer_while_the_others_are_down` | two pumped feeds of five cannot speak for three stale ones |
+| `a_frozen_guard_can_never_be_changed` | after `freeze()` even the admin is refused |
+| `freezing_needs_frozen_guards_and_is_permanent` | a frozen Guard Oracle has no admin left behind it |
+| `extreme_values_neither_crash_nor_move_the_price` | largest and smallest prices, absurd decimals, far-future timestamps |
+| `known_limit_a_colluding_majority_wins` | documents what a median **cannot** stop |
 | `pumping_one_oracle_drains_the_naive_pool_but_not_the_guarded_one` | real Blend v2 pool: single oracle lends 300k USDC, Guard Oracle refuses |
 | `stale_oracles_stop_the_guarded_pool` | real Blend v2 pool: keeps lending on 2h-old prices unless guarded |
 | `speaks_sep40_through_the_client_blend_uses` | Guard Oracle answers through a verbatim copy of `sep-40-oracle`'s client |
@@ -144,15 +167,18 @@ See [`contracts/lending-demo`](contracts/lending-demo/src/lib.rs) for a complete
 | Piece | State |
 |---|---|
 | Price Guard contract (median, staleness, deviation, quorum, three oracle adapters) | Real, tested, deployed to **testnet** |
-| Live guard reading Reflector, RedStone, Chainlink BTC/USD | Real testnet feeds. Testnet feeds update slowly (we saw 30 to 60 minute gaps), so the live guard accepts prices up to **2 hours** old; the attack-demo guard uses **10 minutes**. A source past its limit shows `Stale` on the board |
-| Attack scenarios | **Mock oracles** ([`contracts/mock-oracle`](contracts/mock-oracle/src/lib.rs)) that an admin controls, because real oracles can't be manipulated on demand |
+| Live guard reading Reflector, RedStone, Chainlink BTC/USD | Real testnet feeds. Testnet feeds update slowly (we saw 30 to 60 minute gaps), so the live guard accepts RedStone and Chainlink prices up to **2 hours** old and Reflector up to **15 minutes**; the attack-demo guard uses **10 minutes** for all. A source past its limit shows `Stale` on the board |
+| Attack scenarios | **Mock oracles** ([`contracts/mock-oracle`](contracts/mock-oracle/src/lib.rs)) that an admin controls, because we do not control the real oracles |
 | Lending demo | Computes a borrow limit and emits an event. **Moves no tokens** |
 | Guard Oracle (SEP-40) | Real, tested, deployed to testnet. The Blend comparison runs in the test suite against Blend's own pool WASM; we did not deploy a Blend pool on testnet |
 | RedStone / Chainlink adapters | Written against their published interfaces ([docs/ORACLES.md](docs/ORACLES.md)). If a deployed contract differs, that source reads as `Unavailable`, never as a price |
 | Mainnet | Not deployed |
 
 **Known limits**
-- A median protects against a **minority** of bad sources. If most configured oracles collude or share a broken upstream, the guard follows them. Choose independent sources and set `min_sources` accordingly.
+- A median protects against a **minority** of bad sources. If most configured oracles collude or share a broken upstream, the guard follows them (there is a test for this). "Independent" is the operator's job: two feeds that read the same thin market are really one source.
+- Until `freeze()` is called, the admin can replace every oracle. The live testnet guard is frozen at deploy.
+- An asset with only one price source cannot be guarded.
+- Not audited.
 - `report()` and `get_price()` make one cross-contract call per source (max 8), so cost grows with the source count.
 - Timestamps above 10¹¹ are treated as milliseconds. That is a heuristic, documented in `sources.rs`.
 
@@ -163,8 +189,8 @@ contracts/
   price-guard/     the guard: src/lib.rs (algorithm), src/sources.rs (oracle adapters), src/test.rs
   mock-oracle/     admin-controlled SEP-40 oracle for the attack demo
   lending-demo/    borrow-limit consumer that only trusts the guard
-  guard-oracle/    SEP-40 oracle over Price Guard (drop-in for Blend); tests/blend.rs
-scripts/deploy-testnet.sh   deploy + scenarios + self-check
+  guard-oracle/    SEP-40 oracle over Price Guard (for new Blend pools); tests/blend.rs
+scripts/deploy-testnet.sh   deploy + freeze + scenarios + self-check
 web/               Next.js site with the live oracle board
 docs/              build plan, oracle sources
 ```
