@@ -1,0 +1,126 @@
+{
+  "network": "testnet",
+  "deployed_at": "2026-12-21T20:45:39Z",
+  "admin": "GDDZO33WCV5ISN3PSCXUN2DQSC22CYFW4RZ7LV7MKSVLFNTCIUZWRWP7",
+  "blend": {
+    "pool_wasm_hash": "a41fc53d6753b6c04eb15b021c55052366a4c8e0e21bc72700f461264ec1350e",
+    "pool_factory": "CC7I2GTHIT2J36KS4SLQNDRAAN6EWGPHPZBXSLQHR3SW2HDIQXOMVGPM",
+    "backstop": "CDCMXYGTSBDFFFEUUCNHTWTKMKQFZKRK2GOGTKZP3KVVCGO4AXTT7E5R"
+  },
+  "tokens": {
+    "TUSDC": "CCJWDDBJJSHHAVNJZK4KBK2WBZ5WI6U2Q43KCDD3IFKJESAHQW2WEWNH",
+    "TXLM": "CAKHCYCAU7GYOGI5ZHPDHFNBMTJEG3PVXEWAXWXG3VDRGTGVGVOKQQG2",
+    "TUSTRY": "CBIOKZI2M5UF6UDNCJ357Z3QEOMWIU5EJECHZ2XG4U7OAMM3KUU3ZFZZ",
+    "TBLND": "CBO3I7KUJYXDLRZMQFSXA5HOIMCKNOZIXLFMQCDGO443SWFWULKEVC3K"
+  },
+  "oracles": {
+    "mocks": [
+      "CDBYKI47NRGQKTGI532ZKCAJY4HBUOKWTC4EJYIQHICDYEZGDTXR7DJF",
+      "CARHOA5VEAGIAVDPBBSAOS7IF5H35V64R72NLGX5S7C2OJKN6HHNSDLA",
+      "CB77AR4NEMHBRNYY2EH7CE6TBCZPH7PXLLJKY36X4HPI6FFVQDXQH6ND"
+    ],
+    "manipulated": "CB77AR4NEMHBRNYY2EH7CE6TBCZPH7PXLLJKY36X4HPI6FFVQDXQH6ND",
+    "guard_oracle": "CCIWCCQZLQJ33YPZKC4RATEQCSPU6BXBA2SA6FZDXDBOZXQVZ5VHSRVF",
+    "guards": {
+      "USDC": "CDGTMBRYLEYL6DWARCFJPAGDZXN3GWVIFOKHMGEAHGQ7AVQQ2WAOIVNM",
+      "XLM": "CAKLLHUWF5PJBZSYIVGWVO56HDUZBBAVLC2F24S7I657QDO57DT55IYU",
+      "USTRY": "CAK6OARB37ODGSQMWINC32LIKGIA2PPO7QNTZ7NB2DZVJXRQ5XXXZ6W5"
+    }
+  },
+  "attacker": "CBDX6UH4HJOUIYRBZZ72LFVS3BBY5LBJYKWYOX5VZ5L27CEF4AEFLXOQ",
+  "manipulate_tx": "019417920f196ca183993b4a6f9025255a3f7a67305b5ae4f93ba9aa35ff85e2",
+  "liquidity_before": {
+    "usdc": "15000000000000",
+    "xlm": "1100000000000000"
+  },
+  "pools": {
+    "single-oracle": {
+      "id": "CD5AKRR5JWW5T3EF7E5GINCT5LLEOTQBXEJXZUTB7RJHQBWZFEHDOGUL",
+      "create_tx": "b38d384cfaa11bfff5435c72c1b84d7ec78e84337ab380567d7e5d104daeabf2",
+      "usdc_after": "4998032959163",
+      "xlm_after": "487507216935498"
+    },
+    "guarded": {
+      "id": "CCO6FQSJMVYWP5OLRFTAFHUK3LYOTQSCLWZYKZAR5CL6PQ7OYRR63Y5D",
+      "create_tx": "7ece5476b1aa257d92afcc3d69fa04651edec9b9eab890552ae0aafe87268122",
+      "usdc_after": "14000000000000",
+      "xlm_after": "1100000000000000"
+    }
+  },
+  "steps": [
+    {
+      "pool": "single-oracle",
+      "step": "supply_1",
+      "outcome": "Supplied",
+      "tx": "ef3580d59553f921525c8a1f95eeb3fecb9371f81b5b8be12dcc9f7932bf508b"
+    },
+    {
+      "pool": "guarded",
+      "step": "supply_1",
+      "outcome": "Supplied",
+      "tx": "cbb7f97abdca0dbe74123de7f9a57fc32001a8d8f1423e63f646746cba49eb97"
+    },
+    {
+      "pool": "single-oracle",
+      "step": "control",
+      "outcome": {
+        "Refused": 1205
+      },
+      "tx": "f0198085086abf054ce28fa34ba9c3338a051041ddc35438a58550b5ac245f06"
+    },
+    {
+      "pool": "guarded",
+      "step": "control",
+      "outcome": {
+        "Refused": 1205
+      },
+      "tx": "57fd788f85150c717618da2ce0f1e48bfc53694b6746dd262449657801e63e52"
+    },
+    {
+      "pool": "single-oracle",
+      "step": "borrow_1",
+      "outcome": "Lent",
+      "tx": "3190a022c4278aab427afa60b7d11363fe8326a2dcc743ada6362d9fc6bf3727"
+    },
+    {
+      "pool": "single-oracle",
+      "step": "supply_2",
+      "outcome": "Supplied",
+      "tx": "556c5fb81d9252b7b1d54570ac6dc3fd28f80ec22c0664285f8fae1240bbc602"
+    },
+    {
+      "pool": "single-oracle",
+      "step": "borrow_2",
+      "outcome": "Lent",
+      "tx": "29dd58586671c89de546d580fcb6849d32940c1d298d8e99858c97d2e47c1c5d"
+    },
+    {
+      "pool": "guarded",
+      "step": "borrow_1",
+      "outcome": {
+        "Refused": 1205
+      },
+      "tx": "d1a8ca6798dbe12a2c88add326d4db9aff5df46b024da4a13af0d1ac2bb2c867"
+    },
+    {
+      "pool": "guarded",
+      "step": "supply_2",
+      "outcome": "Supplied",
+      "tx": "2277f007c734220c207ecaf0cfd1a3fdf75a1920920f8f8c8b1b49f00853144b"
+    },
+    {
+      "pool": "guarded",
+      "step": "borrow_2",
+      "outcome": {
+        "Refused": 1205
+      },
+      "tx": "bc502ecfb0335a8f61bc2ecd13e891bd303e80420a21b013e030f61b16753a1b"
+    },
+    {
+      "pool": "guarded",
+      "step": "honest_loan",
+      "outcome": "Lent",
+      "tx": "e35ad778feded22d492887ca3bec7332533c9affff05af334a0fc337705ad7e5"
+    }
+  ]
+}

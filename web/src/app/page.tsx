@@ -7,6 +7,7 @@ import {
   REPO_URL,
   type Scenario,
   deployment,
+  replayTx,
   short,
   usd,
 } from "@/lib/guard";
@@ -27,6 +28,10 @@ function outcome(s: Scenario): { text: string; refused: boolean } {
   }
   const code = Number(s.quote.Refused ?? 0);
   return { text: `Refused, ${REFUSAL_REASONS[code] ?? `code ${code}`}`, refused: true };
+}
+
+function TxLink({ tx, children }: { tx?: string; children: string }) {
+  return tx ? <a href={`${EXPLORER}/tx/${tx}`}>{children}</a> : <>{children}</>;
 }
 
 const PLANNED: Pick<Scenario, "id" | "title">[] = [
@@ -82,7 +87,7 @@ export default function Home() {
             <h2 id="blend-title">One bad price cost $10M.</h2>
             <p className="lead">
               In February a manipulated price <a href={INCIDENT_URL}>drained a Blend pool</a> on Stellar. We replayed
-              its loans on two real Blend v2 pool contracts.
+              its loans on testnet, on two real Blend v2 pool contracts. Each answer links to its transaction.
             </p>
             <a className="btn" href={`${REPO_URL}/blob/main/docs/YIELDBLOX.md`}>
               Read the replay
@@ -99,13 +104,21 @@ export default function Home() {
             <tbody>
               <tr>
                 <th scope="row">Borrow 1,000,196 USDC</th>
-                <td data-bad="true">Lent</td>
-                <td>Refused</td>
+                <td data-bad="true">
+                  <TxLink tx={replayTx("single-oracle", "borrow_1")}>Lent</TxLink>
+                </td>
+                <td>
+                  <TxLink tx={replayTx("guarded", "borrow_1")}>Refused</TxLink>
+                </td>
               </tr>
               <tr>
                 <th scope="row">Borrow 61,249,278 XLM</th>
-                <td data-bad="true">Lent</td>
-                <td>Refused</td>
+                <td data-bad="true">
+                  <TxLink tx={replayTx("single-oracle", "borrow_2")}>Lent</TxLink>
+                </td>
+                <td>
+                  <TxLink tx={replayTx("guarded", "borrow_2")}>Refused</TxLink>
+                </td>
               </tr>
               <tr>
                 <th scope="row">Lost by the pool</th>
@@ -253,7 +266,7 @@ export default function Home() {
             </li>
             <li className="truth__cell">
               <h3>Blend result</h3>
-              <p>Unmodified Blend v2 pool contract, run in our test suite. The two honest oracles are ours.</p>
+              <p>Unmodified Blend v2 pool contracts on testnet. Test tokens, mock oracles, our own pools.</p>
             </li>
             <li className="truth__cell">
               <h3>Mainnet</h3>

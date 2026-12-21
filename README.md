@@ -73,15 +73,19 @@ Because a pool cannot change its oracle, the oracle should not change underneath
 
 [`tests/blend.rs`](contracts/guard-oracle/tests/blend.rs) runs the **unmodified Blend v2 pool WASM** (from `blend-contract-sdk` 2.25.0, MIT, [fixtures](contracts/guard-oracle/tests/fixtures/blend/README.md)) in two pools that differ only in their oracle.
 
-**The February hack, replayed with its on-chain amounts and prices.** One oracle reports USTRY at $106.74 instead of $1.06:
+**The February hack, replayed on Stellar testnet with its on-chain amounts and prices.** One oracle reports USTRY at $106.74 instead of $1.06. Every answer below links to its transaction, refusals included:
 
-| Loan | Pool on one oracle | Pool on Guard Oracle |
+| Loan | Pool on one oracle [`CD5AKR…OGUL`](https://stellar.expert/explorer/testnet/contract/CD5AKRR5JWW5T3EF7E5GINCT5LLEOTQBXEJXZUTB7RJHQBWZFEHDOGUL) | Pool on Guard Oracle [`CCO6FQ…3Y5D`](https://stellar.expert/explorer/testnet/contract/CCO6FQSJMVYWP5OLRFTAFHUK3LYOTQSCLWZYKZAR5CL6PQ7OYRR63Y5D) |
 |---|---|---|
-| 1,000,196 USDC against 13,003 USTRY | **lent** | refused |
-| 61,249,278 XLM after 140,000 more USTRY | **lent** | refused |
-| Total | **$10.86M gone** against $162k of real collateral | nothing lost; a $100,000 loan still works |
+| Control at the honest price: 1,000,196 USDC against 13,003 USTRY | [refused](https://stellar.expert/explorer/testnet/tx/f0198085086abf054ce28fa34ba9c3338a051041ddc35438a58550b5ac245f06) | [refused](https://stellar.expert/explorer/testnet/tx/57fd788f85150c717618da2ce0f1e48bfc53694b6746dd262449657801e63e52) |
+| Same loan once one oracle [reports $106.74](https://stellar.expert/explorer/testnet/tx/019417920f196ca183993b4a6f9025255a3f7a67305b5ae4f93ba9aa35ff85e2) | **[lent](https://stellar.expert/explorer/testnet/tx/3190a022c4278aab427afa60b7d11363fe8326a2dcc743ada6362d9fc6bf3727)** | [refused](https://stellar.expert/explorer/testnet/tx/d1a8ca6798dbe12a2c88add326d4db9aff5df46b024da4a13af0d1ac2bb2c867) |
+| 61,249,278 XLM after 140,000 more USTRY | **[lent](https://stellar.expert/explorer/testnet/tx/29dd58586671c89de546d580fcb6849d32940c1d298d8e99858c97d2e47c1c5d)** | [refused](https://stellar.expert/explorer/testnet/tx/bc502ecfb0335a8f61bc2ecd13e891bd303e80420a21b013e030f61b16753a1b) |
+| Honest loan: 100,000 USDC | | [lent](https://stellar.expert/explorer/testnet/tx/e35ad778feded22d492887ca3bec7332533c9affff05af334a0fc337705ad7e5) |
+| Lost by the pool | **$10.86M** in test tokens, against $162k of collateral | $0 |
 
-The replay gives USTRY two honest oracles beside the manipulated one. Sources, and which inputs are ours: [docs/YIELDBLOX.md](docs/YIELDBLOX.md).
+**See it happen in one transaction:** open [the refused 61M XLM loan](https://stellar.expert/explorer/testnet/tx/bc502ecfb0335a8f61bc2ecd13e891bd303e80420a21b013e030f61b16753a1b) and click the double arrow beside `borrow(…)`. The third oracle answers `1067372830` ($106.74), the USTRY guard answers `10574237` ($1.06) with `used: 2`, and Blend refuses with error 1205. The explorer's status says "Successful" because the attempt was recorded; the pool lent nothing.
+
+The tokens are worthless test tokens and the oracles are mocks; the replay gives USTRY two honest ones beside the manipulated one. Sources, and which inputs are ours: [docs/YIELDBLOX.md](docs/YIELDBLOX.md).
 
 **A general attack**, with 1,000,000 USDC of liquidity and an attacker holding 1 BTC worth $100,000:
 
@@ -189,7 +193,7 @@ See [`contracts/lending-demo`](contracts/lending-demo/src/lib.rs) for a complete
 | Live guard reading Reflector, RedStone, Chainlink BTC/USD | Real testnet feeds. Testnet feeds update slowly (we saw 30 to 60 minute gaps), so the live guard accepts RedStone and Chainlink prices up to **2 hours** old and Reflector up to **15 minutes**; the attack-demo guard uses **10 minutes** for all. A source past its limit shows `Stale` on the board |
 | Attack scenarios | **Mock oracles** ([`contracts/mock-oracle`](contracts/mock-oracle/src/lib.rs)) that an admin controls, because we do not control the real oracles |
 | Lending demo | Computes a borrow limit and emits an event. **Moves no tokens** |
-| Guard Oracle (SEP-40) | Real, tested, deployed to testnet. The Blend comparison runs in the test suite against Blend's own pool WASM; we did not deploy a Blend pool on testnet |
+| Guard Oracle (SEP-40) | Real, tested, deployed to testnet. The Blend comparison runs in the test suite and on testnet, against pools made from Blend's own unmodified WASM. We deployed those pools ourselves, with mock oracles and test tokens; no third-party pool uses Guard Oracle yet |
 | RedStone / Chainlink adapters | Written against their published interfaces ([docs/ORACLES.md](docs/ORACLES.md)). If a deployed contract differs, that source reads as `Unavailable`, never as a price |
 | Mainnet | Not deployed |
 

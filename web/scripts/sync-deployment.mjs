@@ -1,15 +1,16 @@
-// Copies ../deployments/testnet.json (written by the "Deploy to testnet" workflow)
-// into web/data so the site can import it. If it does not exist yet, the committed
-// placeholder stays and the site shows "not deployed yet" instead of invented data.
+// Copies the deployment files written by the testnet workflows (../deployments) into web/data
+// so the site can import them. If one does not exist yet, its committed placeholder stays and
+// the site shows no transaction links instead of invented data.
 import { copyFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const src = fileURLToPath(new URL("../../deployments/testnet.json", import.meta.url));
-const dest = fileURLToPath(new URL("../data/testnet.json", import.meta.url));
-
-if (existsSync(src)) {
-  copyFileSync(src, dest);
-  console.log("sync-deployment: using deployments/testnet.json");
-} else {
-  console.log("sync-deployment: no deployment yet, keeping placeholder");
+for (const name of ["testnet.json", "yieldblox-replay.json"]) {
+  const src = fileURLToPath(new URL(`../../deployments/${name}`, import.meta.url));
+  const dest = fileURLToPath(new URL(`../data/${name}`, import.meta.url));
+  if (existsSync(src)) {
+    copyFileSync(src, dest);
+    console.log(`sync-deployment: using deployments/${name}`);
+  } else {
+    console.log(`sync-deployment: no ${name} yet, keeping placeholder`);
+  }
 }
