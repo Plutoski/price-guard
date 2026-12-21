@@ -2,7 +2,7 @@ extern crate std;
 
 use crate::*;
 use mock_oracle::{Asset as MockAsset, MockOracle, MockOracleClient};
-use price_guard::{Asset, Config, PriceGuard, Source};
+use price_guard::{Asset, Config, Feed, PriceGuard, Source};
 use soroban_sdk::{
     testutils::{Address as _, Events as _, Ledger},
     Address, Env, Symbol, Vec,
@@ -30,15 +30,14 @@ fn world() -> World {
     let mut sources = Vec::new(&env);
     for _ in 0..3 {
         let id = env.register(MockOracle, (&admin, 14u32));
-        sources.push_back(Source::Sep40(
-            id.clone(),
-            Asset::Other(Symbol::new(&env, "BTC")),
-        ));
+        sources.push_back(Feed {
+            source: Source::Sep40(id.clone(), Asset::Other(Symbol::new(&env, "BTC"))),
+            max_age: 600,
+        });
         oracles.push(id);
     }
     let config = Config {
         sources,
-        max_age: 600,
         max_future_drift: 60,
         max_deviation_bps: 200,
         min_sources: 2,

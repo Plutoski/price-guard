@@ -17,11 +17,23 @@ mod test;
 pub use sources::{Asset, PriceData, Source};
 
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, panic_with_error, Address, Env, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Address,
+    Env, Vec,
 };
 
 /// Most sources a guard can hold. Keeps cost bounded and lets us sort on the stack.
 pub const MAX_SOURCES: u32 = 8;
+/// A quorum of one would be a single oracle with extra steps.
+pub const MIN_QUORUM: u32 = 2;
+/// Widest deviation band allowed: 2000 bps = 20%.
+pub const MAX_DEVIATION_BPS: u32 = 2_000;
+/// Longest `max_age` allowed for a feed: 7 days.
+pub const MAX_AGE_LIMIT: u64 = 7 * 24 * 3_600;
+/// Largest clock skew allowed: 1 hour.
+pub const MAX_FUTURE_DRIFT: u64 = 3_600;
+/// Storage lifetime: when under ~1 week of ledgers remain, extend to ~1 month.
+const TTL_THRESHOLD: u32 = 100_000;
+const TTL_EXTEND_TO: u32 = 500_000;
 /// Highest output precision supported.
 pub const MAX_DECIMALS: u32 = 18;
 
@@ -29,26 +41,39 @@ pub const MAX_DECIMALS: u32 = 18;
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
 pub enum GuardError {
-    /// Configuration rejected (empty, too many sources, bad thresholds).
+    /// Configuration rejected: see `validate` for the rules.
     InvalidConfig = 1,
     /// Fewer than `min_sources` oracles returned a fresh, valid price.
     NotEnoughFreshSources = 2,
     /// Enough fresh prices, but fewer than `min_sources` agree with the median.
     SourcesDisagree = 3,
+    /// The configuration was frozen and can never change again.
+    ConfigFrozen = 4,
+}
+
+/// One oracle and how long its prices stay fresh.
+///
+/// The limit is per feed because oracles publish at very different speeds.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Feed {
+    pub source: Source,
+    /// A price from this source older than this many seconds is stale.
+    pub max_age: u64,
 }
 
 /// Guard settings.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Config {
-    pub sources: Vec<Source>,
-    /// A price older than this many seconds is stale.
-    pub max_age: u64,
+    /// Independent oracles: each contract may appear only once.
+    pub sources: Vec<Feed>,
     /// A price this many seconds in the future (clock skew) is still accepted.
     pub max_future_drift: u64,
     /// Max distance from the median, in basis points (100 = 1%).
     pub max_deviation_bps: u32,
     /// Minimum number of fresh AND agreeing sources needed to answer.
+    /// Must be at least 2 and a strict majority of `sources`.
     pub min_sources: u32,
     /// Decimals of every price the guard returns.
     pub decimals: u32,
@@ -63,7 +88,7 @@ pub enum Status {
     Used = 0,
     /// Could not be read (no data, wrong interface, call failed).
     Unavailable = 1,
-    /// Older than `max_age`.
+    /// Older than the feed's `max_age`.
     Stale = 2,
     /// Timestamp too far in the future.
     FutureTimestamp = 3,
@@ -125,6 +150,24 @@ pub struct GuardedPrice {
 enum Key {
     Admin,
     Config,
+    Frozen,
+}
+
+/// Emitted whenever the admin replaces the configuration.
+#[contractevent(topics = ["config_changed"])]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ConfigChanged {
+    #[topic]
+    pub admin: Address,
+    pub config: Config,
+}
+
+/// Emitted once, when the configuration becomes permanent.
+#[contractevent(topics = ["config_frozen"])]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ConfigFrozen {
+    #[topic]
+    pub admin: Address,
 }
 
 #[contract]
@@ -136,15 +179,29 @@ impl PriceGuard {
         validate(&env, &config);
         env.storage().instance().set(&Key::Admin, &admin);
         env.storage().instance().set(&Key::Config, &config);
+        extend_ttl(&env);
     }
 
-    /// Admin-only: replace the configuration.
+    /// Admin-only: replace the configuration. Fails once frozen.
     pub fn set_config(env: Env, config: Config) {
-        let admin: Address = env.storage().instance().get(&Key::Admin).unwrap();
-        admin.require_auth();
+        let admin = require_unfrozen_admin(&env);
         validate(&env, &config);
         env.storage().instance().set(&Key::Config, &config);
-        env.storage().instance().extend_ttl(100_000, 500_000);
+        extend_ttl(&env);
+        ConfigChanged { admin, config }.publish(&env);
+    }
+
+    /// Admin-only and irreversible: make the current configuration permanent.
+    /// Afterwards nobody, the admin included, can change what this guard trusts.
+    pub fn freeze(env: Env) {
+        let admin = require_unfrozen_admin(&env);
+        env.storage().instance().set(&Key::Frozen, &true);
+        extend_ttl(&env);
+        ConfigFrozen { admin }.publish(&env);
+    }
+
+    pub fn is_frozen(env: Env) -> bool {
+        is_frozen(&env)
     }
 
     pub fn config(env: Env) -> Config {
@@ -157,6 +214,7 @@ impl PriceGuard {
 
     /// The guarded price, or a typed refusal.
     pub fn get_price(env: Env) -> Result<GuardedPrice, GuardError> {
+        extend_ttl(&env);
         let config = load_config(&env);
         let report = evaluate(&env, &config);
         match report.verdict {
@@ -191,18 +249,54 @@ fn load_config(env: &Env) -> Config {
     env.storage().instance().get(&Key::Config).unwrap()
 }
 
+fn is_frozen(env: &Env) -> bool {
+    env.storage().instance().get(&Key::Frozen).unwrap_or(false)
+}
+
+fn require_unfrozen_admin(env: &Env) -> Address {
+    let admin: Address = env.storage().instance().get(&Key::Admin).unwrap();
+    admin.require_auth();
+    if is_frozen(env) {
+        panic_with_error!(env, GuardError::ConfigFrozen);
+    }
+    admin
+}
+
+/// Keeps the contract and its settings from being archived while it is in use.
+fn extend_ttl(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+/// Rejects settings that would quietly defeat the guard.
 fn validate(env: &Env, c: &Config) {
     let n = c.sources.len();
-    let ok = n > 0
-        && n <= MAX_SOURCES
-        && c.min_sources >= 1
+    let ok = n <= MAX_SOURCES
+        && c.min_sources >= MIN_QUORUM
         && c.min_sources <= n
-        && c.max_deviation_bps <= 10_000
+        // Strict majority: a minority can never answer because the others are down.
+        && c.min_sources * 2 > n
+        && c.max_deviation_bps <= MAX_DEVIATION_BPS
+        && c.max_future_drift <= MAX_FUTURE_DRIFT
         && c.decimals <= MAX_DECIMALS
-        && c.max_age > 0;
+        && c.sources
+            .iter()
+            .all(|f| f.max_age > 0 && f.max_age <= MAX_AGE_LIMIT)
+        && all_contracts_distinct(&c.sources);
     if !ok {
         panic_with_error!(env, GuardError::InvalidConfig);
     }
+}
+
+/// One oracle listed twice would get two votes and could form its own quorum.
+fn all_contracts_distinct(feeds: &Vec<Feed>) -> bool {
+    feeds.iter().enumerate().all(|(i, a)| {
+        feeds
+            .iter()
+            .skip(i + 1)
+            .all(|b| a.source.contract() != b.source.contract())
+    })
 }
 
 /// Core algorithm. Pure apart from cross-contract reads.
@@ -218,8 +312,8 @@ pub(crate) fn evaluate(env: &Env, c: &Config) -> Report {
 
     // 1. Read + freshness + sanity.
     let mut fresh = 0u32;
-    for (i, source) in c.sources.iter().enumerate() {
-        let Some(r) = sources::read(env, &source) else {
+    for (i, feed) in c.sources.iter().enumerate() {
+        let Some(r) = sources::read(env, &feed.source) else {
             status[i] = Status::Unavailable;
             continue;
         };
@@ -234,7 +328,7 @@ pub(crate) fn evaluate(env: &Env, c: &Config) -> Report {
         }
         if r.timestamp > now.saturating_add(c.max_future_drift) {
             status[i] = Status::FutureTimestamp;
-        } else if now.saturating_sub(r.timestamp) > c.max_age {
+        } else if now.saturating_sub(r.timestamp) > feed.max_age {
             status[i] = Status::Stale;
         } else {
             status[i] = Status::Used; // provisionally

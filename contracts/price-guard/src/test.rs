@@ -6,7 +6,7 @@ use crate::*;
 use mock_oracle::{Asset as MockAsset, MockOracle, MockOracleClient};
 use soroban_sdk::{
     contract, contractimpl, contracttype,
-    testutils::{Address as _, Ledger},
+    testutils::{Address as _, Events as _, Ledger},
     Address, BytesN, Env, Symbol, I256, U256,
 };
 
@@ -109,14 +109,20 @@ fn setup(n: usize, decimals: u32) -> Setup {
     }
 }
 
+fn feed(source: Source) -> Feed {
+    Feed {
+        source,
+        max_age: 600,
+    }
+}
+
 fn config(s: &Setup, min_sources: u32) -> Config {
     let mut sources = Vec::new(&s.env);
     for id in &s.oracles {
-        sources.push_back(Source::Sep40(id.clone(), btc(&s.env)));
+        sources.push_back(feed(Source::Sep40(id.clone(), btc(&s.env))));
     }
     Config {
         sources,
-        max_age: 600,
         max_future_drift: 60,
         max_deviation_bps: 200, // 2%
         min_sources,
@@ -170,7 +176,7 @@ fn different_decimals_are_normalised() {
     set(&s, 0, BTC_PRICE, NOW);
 
     let mut c = config(&s, 2);
-    c.sources.set(1, Source::Sep40(seven, btc(&s.env)));
+    c.sources.set(1, feed(Source::Sep40(seven, btc(&s.env))));
     let g = guard(&s, &c);
     assert_eq!(g.get_price().price, BTC_PRICE);
 }
@@ -283,23 +289,25 @@ fn zero_or_negative_prices_are_invalid() {
 
 #[test]
 fn wrong_interface_is_unavailable_not_a_crash() {
-    let s = setup(2, 14);
-    set(&s, 0, BTC_PRICE, NOW);
-    set(&s, 1, BTC_PRICE, NOW);
-    let mut c = config(&s, 2);
+    let s = setup(3, 14);
+    for i in 0..3 {
+        set(&s, i, BTC_PRICE, NOW);
+    }
+    let mut c = config(&s, 3);
     // Point a "Chainlink" source at a SEP-40 oracle: wrong interface.
-    c.sources.push_back(Source::Chainlink(
-        s.oracles[0].clone(),
+    let sep40 = s.env.register(MockOracle, (&s.admin, 14u32));
+    c.sources.push_back(feed(Source::Chainlink(
+        sep40,
         BytesN::from_array(&s.env, &[1; 32]),
-    ));
+    )));
     // Point a "RedStone" source at an address with no contract at all.
     c.sources
-        .push_back(Source::RedStoneFeed(Address::generate(&s.env)));
+        .push_back(feed(Source::RedStoneFeed(Address::generate(&s.env))));
     let g = guard(&s, &c);
     let r = g.report();
     assert_eq!(r.verdict, Verdict::Accepted);
-    assert_eq!(r.sources.get(2).unwrap().status, Status::Unavailable);
     assert_eq!(r.sources.get(3).unwrap().status, Status::Unavailable);
+    assert_eq!(r.sources.get(4).unwrap().status, Status::Unavailable);
 }
 
 // ---------------------------------------------------------------- other oracle families
@@ -313,13 +321,13 @@ fn reads_redstone_and_chainlink_formats() {
     FakeRedStoneClient::new(&s.env, &rs).set(&(100_010u128 * 100_000_000), &((NOW - 2) * 1000)); // 8 dec, ms
 
     let cl = s.env.register(FakeChainlink, ());
-    let feed = BytesN::from_array(&s.env, &[7; 32]);
+    let data_id = BytesN::from_array(&s.env, &[7; 32]);
     let e18: i128 = 1_000_000_000_000_000_000;
-    FakeChainlinkClient::new(&s.env, &cl).set(&feed, &(99_990 * e18), &(NOW - 1));
+    FakeChainlinkClient::new(&s.env, &cl).set(&data_id, &(99_990 * e18), &(NOW - 1));
 
     let mut c = config(&s, 3);
-    c.sources.push_back(Source::RedStoneFeed(rs));
-    c.sources.push_back(Source::Chainlink(cl, feed));
+    c.sources.push_back(feed(Source::RedStoneFeed(rs)));
+    c.sources.push_back(feed(Source::Chainlink(cl, data_id)));
     let g = guard(&s, &c);
 
     let r = g.report();
@@ -342,8 +350,10 @@ fn chainlink_without_data_is_unavailable() {
     set(&s, 1, BTC_PRICE, NOW);
     let cl = s.env.register(FakeChainlink, ());
     let mut c = config(&s, 2);
-    c.sources
-        .push_back(Source::Chainlink(cl, BytesN::from_array(&s.env, &[9; 32])));
+    c.sources.push_back(feed(Source::Chainlink(
+        cl,
+        BytesN::from_array(&s.env, &[9; 32]),
+    )));
     let g = guard(&s, &c);
     assert_eq!(
         g.report().sources.get(2).unwrap().status,
@@ -366,13 +376,22 @@ fn invalid_configs_are_rejected() {
     c.min_sources = 0;
     bad.push(c);
     let mut c = base.clone();
-    c.max_deviation_bps = 10_001;
+    c.max_deviation_bps = MAX_DEVIATION_BPS + 1;
     bad.push(c);
     let mut c = base.clone();
     c.decimals = 19;
     bad.push(c);
     let mut c = base.clone();
-    c.max_age = 0;
+    c.max_future_drift = MAX_FUTURE_DRIFT + 1;
+    bad.push(c);
+    for max_age in [0, MAX_AGE_LIMIT + 1] {
+        let mut c = base.clone();
+        let source = c.sources.get(0).unwrap().source;
+        c.sources.set(0, Feed { source, max_age });
+        bad.push(c);
+    }
+    let mut c = base.clone();
+    c.min_sources = 1; // a single oracle must never be enough
     bad.push(c);
     let mut c = base.clone();
     c.sources = Vec::new(&s.env);
@@ -403,4 +422,165 @@ fn rescale_math() {
     assert_eq!(rescale(123, 2, 4), Some(12_300));
     assert_eq!(rescale(12_345, 4, 2), Some(123));
     assert_eq!(rescale(i128::MAX, 0, 18), None);
+}
+
+// ---------------------------------------------------------------- attacks on the settings
+
+fn assert_rejected(s: &Setup, c: &Config) {
+    let g = guard(s, &config(s, s.oracles.len() as u32));
+    assert_eq!(
+        g.try_set_config(c),
+        Err(Ok(soroban_sdk::Error::from_contract_error(
+            GuardError::InvalidConfig as u32
+        )))
+    );
+}
+
+#[test]
+fn one_oracle_listed_twice_cannot_form_a_quorum() {
+    let s = setup(2, 14);
+    let mut c = config(&s, 2);
+    c.sources.push_back(c.sources.get(1).unwrap());
+    assert_rejected(&s, &c);
+
+    // The same contract behind a different asset name or adapter is still one oracle.
+    let mut c = config(&s, 2);
+    let eth = Asset::Other(Symbol::new(&s.env, "ETH"));
+    c.sources
+        .push_back(feed(Source::Sep40(s.oracles[1].clone(), eth)));
+    assert_rejected(&s, &c);
+    let mut c = config(&s, 2);
+    c.sources
+        .push_back(feed(Source::RedStoneFeed(s.oracles[1].clone())));
+    assert_rejected(&s, &c);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #1)")]
+fn the_constructor_enforces_the_same_rules() {
+    let s = setup(1, 14);
+    guard(&s, &config(&s, 1));
+}
+
+#[test]
+fn a_minority_cannot_answer_while_the_others_are_down() {
+    let s = setup(5, 14);
+    // 2 of 5 (and 2 of 4) are not a majority.
+    assert_rejected(&s, &config(&s, 2));
+    let mut four = config(&s, 2);
+    four.sources.pop_back();
+    assert_rejected(&s, &four);
+
+    // With 3 of 5, two pumped feeds cannot speak for three stale ones.
+    let g = guard(&s, &config(&s, 3));
+    for i in 0..3 {
+        set(&s, i, BTC_PRICE, NOW - 7_200);
+    }
+    set(&s, 3, BTC_PRICE * 10, NOW);
+    set(&s, 4, BTC_PRICE * 10, NOW);
+    assert_eq!(
+        g.try_get_price(),
+        Err(Ok(GuardError::NotEnoughFreshSources))
+    );
+}
+
+#[test]
+fn each_feed_has_its_own_age_limit() {
+    let s = setup(3, 14);
+    let mut c = config(&s, 2);
+    let slow = c.sources.get(2).unwrap().source;
+    c.sources.set(
+        2,
+        Feed {
+            source: slow,
+            max_age: 7_200,
+        },
+    );
+    let g = guard(&s, &c);
+    set(&s, 0, BTC_PRICE, NOW - 600); // exactly at its limit
+    set(&s, 1, BTC_PRICE, NOW - 601); // one second past
+    set(&s, 2, BTC_PRICE, NOW - 7_200); // slow feed, longer limit
+    let r = g.report();
+    assert_eq!(r.sources.get(0).unwrap().status, Status::Used);
+    assert_eq!(r.sources.get(1).unwrap().status, Status::Stale);
+    assert_eq!(r.sources.get(2).unwrap().status, Status::Used);
+}
+
+#[test]
+fn a_frozen_guard_can_never_be_changed() {
+    let s = setup(3, 14);
+    let c = config(&s, 2);
+    let g = guard(&s, &c);
+    assert!(!g.is_frozen());
+
+    g.set_config(&c);
+    assert_eq!(s.env.events().all().events().len(), 1, "change is public");
+    g.freeze();
+    assert_eq!(s.env.events().all().events().len(), 1, "freeze is public");
+    assert!(g.is_frozen());
+
+    let frozen = Err(Ok(soroban_sdk::Error::from_contract_error(
+        GuardError::ConfigFrozen as u32,
+    )));
+    assert_eq!(g.try_set_config(&config(&s, 3)), frozen);
+    assert_eq!(g.try_freeze(), frozen);
+    assert_eq!(g.config(), c);
+}
+
+#[test]
+fn only_admin_can_freeze() {
+    let s = setup(2, 14);
+    let g = guard(&s, &config(&s, 2));
+    s.env.set_auths(&[]);
+    assert!(g.try_freeze().is_err());
+    assert!(!g.is_frozen());
+}
+
+// ---------------------------------------------------------------- hostile oracle data
+
+/// Two honest oracles plus one returning `price`, `decimals`, `ts`.
+fn with_hostile_oracle(decimals: u32, price: i128, ts: u64) -> GuardedPrice {
+    let s = setup(2, 14);
+    set(&s, 0, BTC_PRICE, NOW);
+    set(&s, 1, BTC_PRICE, NOW);
+    let evil = s.env.register(MockOracle, (&s.admin, decimals));
+    MockOracleClient::new(&s.env, &evil).set_price(&mock_btc(&s.env), &price, &ts);
+    let mut c = config(&s, 2);
+    c.sources.push_back(feed(Source::Sep40(evil, btc(&s.env))));
+    guard(&s, &c).get_price()
+}
+
+#[test]
+fn extreme_values_neither_crash_nor_move_the_price() {
+    assert_eq!(with_hostile_oracle(14, i128::MAX, NOW).price, BTC_PRICE);
+    assert_eq!(with_hostile_oracle(14, i128::MIN, NOW).price, BTC_PRICE);
+    assert_eq!(with_hostile_oracle(14, BTC_PRICE, u64::MAX).used, 2);
+    for decimals in [19, 38, 39, 255, u32::MAX] {
+        assert_eq!(
+            with_hostile_oracle(decimals, BTC_PRICE, NOW).price,
+            BTC_PRICE
+        );
+    }
+}
+
+#[test]
+fn an_even_split_is_refused() {
+    let s = setup(4, 14);
+    for i in 0..4 {
+        set(&s, i, if i < 2 { BTC_PRICE } else { BTC_PRICE * 2 }, NOW);
+    }
+    let g = guard(&s, &config(&s, 3));
+    assert_eq!(g.try_get_price(), Err(Ok(GuardError::SourcesDisagree)));
+}
+
+/// Known limit, kept as a test so nobody mistakes it for a guarantee:
+/// a median follows the majority, so two colluding oracles of three win.
+#[test]
+fn known_limit_a_colluding_majority_wins() {
+    let s = setup(3, 14);
+    set(&s, 0, BTC_PRICE, NOW);
+    set(&s, 1, BTC_PRICE * 10, NOW);
+    set(&s, 2, BTC_PRICE * 10, NOW);
+    let g = guard(&s, &config(&s, 2));
+    assert_eq!(g.get_price().price, BTC_PRICE * 10);
 }

@@ -111,6 +111,7 @@ impl LendingDemo {
         assert!(ltv_bps > 0 && ltv_bps <= 10_000, "ltv out of range");
         env.storage().instance().set(&Key::Guard, &guard);
         env.storage().instance().set(&Key::LtvBps, &ltv_bps);
+        env.storage().instance().extend_ttl(100_000, 500_000);
     }
 
     /// Ask for a borrow limit against `collateral` BTC (7 decimals).

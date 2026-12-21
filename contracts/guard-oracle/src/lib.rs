@@ -12,8 +12,8 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contractclient, contracterror, contractimpl, contracttype, panic_with_error, Address,
-    Env, Map, Vec,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
+    panic_with_error, Address, Env, Map, Vec,
 };
 
 pub use soroban_sdk::Symbol;
@@ -57,6 +57,7 @@ pub enum GuardError {
 #[contractclient(name = "GuardClient")]
 pub trait Guard {
     fn get_price(env: Env) -> Result<GuardedPrice, GuardError>;
+    fn is_frozen(env: Env) -> bool;
 }
 
 #[contracterror]
@@ -65,6 +66,12 @@ pub trait Guard {
 pub enum OracleError {
     TooManyFeeds = 10,
     BadDecimals = 11,
+    /// The feed map was frozen and can never change again.
+    FeedsFrozen = 12,
+    /// `freeze` needs at least one feed.
+    NoFeeds = 13,
+    /// `freeze` needs every mapped guard to be frozen first.
+    GuardNotFrozen = 14,
 }
 
 /// Most assets one oracle can map (a Blend pool has a handful of reserves).
@@ -76,6 +83,24 @@ enum Key {
     Decimals,
     Base,
     Feeds,
+    Frozen,
+}
+
+/// Emitted when an asset is mapped to a guard, or unmapped (`guard` is `None`).
+#[contractevent(topics = ["feed_changed"])]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FeedChanged {
+    #[topic]
+    pub asset: Asset,
+    pub guard: Option<Address>,
+}
+
+/// Emitted once, when the feed map becomes permanent.
+#[contractevent(topics = ["feeds_frozen"])]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FeedsFrozen {
+    #[topic]
+    pub admin: Address,
 }
 
 #[contract]
@@ -94,26 +119,59 @@ impl GuardOracle {
         s.set(&Key::Decimals, &decimals);
         s.set(&Key::Base, &base);
         s.set(&Key::Feeds, &Map::<Asset, Address>::new(&env));
+        extend_ttl(&env);
     }
 
-    /// Admin-only: price `asset` with the Price Guard at `guard`.
+    /// Admin-only: price `asset` with the Price Guard at `guard`. Fails once frozen.
     pub fn set_feed(env: Env, asset: Asset, guard: Address) {
-        require_admin(&env);
+        require_unfrozen_admin(&env);
         let mut feeds = feeds(&env);
         if !feeds.contains_key(asset.clone()) && feeds.len() >= MAX_FEEDS {
             panic_with_error!(&env, OracleError::TooManyFeeds);
         }
-        feeds.set(asset, guard);
+        feeds.set(asset.clone(), guard.clone());
         env.storage().instance().set(&Key::Feeds, &feeds);
-        env.storage().instance().extend_ttl(100_000, 500_000);
+        extend_ttl(&env);
+        FeedChanged {
+            asset,
+            guard: Some(guard),
+        }
+        .publish(&env);
     }
 
     /// Admin-only: stop pricing `asset` (lastprice returns None afterwards).
+    /// Fails once frozen.
     pub fn remove_feed(env: Env, asset: Asset) {
-        require_admin(&env);
+        require_unfrozen_admin(&env);
         let mut feeds = feeds(&env);
-        feeds.remove(asset);
+        feeds.remove(asset.clone());
         env.storage().instance().set(&Key::Feeds, &feeds);
+        FeedChanged { asset, guard: None }.publish(&env);
+    }
+
+    /// Admin-only and irreversible: make the feed map permanent.
+    ///
+    /// Requires every mapped guard to be frozen already, so a frozen oracle has
+    /// no admin left anywhere behind it.
+    pub fn freeze(env: Env) {
+        let admin = require_unfrozen_admin(&env);
+        let guards = feeds(&env).values();
+        if guards.is_empty() {
+            panic_with_error!(&env, OracleError::NoFeeds);
+        }
+        for guard in guards.iter() {
+            match GuardClient::new(&env, &guard).try_is_frozen() {
+                Ok(Ok(true)) => {}
+                _ => panic_with_error!(&env, OracleError::GuardNotFrozen),
+            }
+        }
+        env.storage().instance().set(&Key::Frozen, &true);
+        extend_ttl(&env);
+        FeedsFrozen { admin }.publish(&env);
+    }
+
+    pub fn is_frozen(env: Env) -> bool {
+        is_frozen(&env)
     }
 
     /// The guard pricing `asset`, if any.
@@ -142,6 +200,7 @@ impl GuardOracle {
 
     /// The guarded price, or `None` when the asset is unknown or its guard refuses.
     pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
+        extend_ttl(&env);
         let guard = feeds(&env).get(asset)?;
         let p = match GuardClient::new(&env, &guard).try_get_price() {
             Ok(Ok(p)) => p,
@@ -169,9 +228,22 @@ impl GuardOracle {
     }
 }
 
-fn require_admin(env: &Env) {
+fn is_frozen(env: &Env) -> bool {
+    env.storage().instance().get(&Key::Frozen).unwrap_or(false)
+}
+
+fn require_unfrozen_admin(env: &Env) -> Address {
     let admin: Address = env.storage().instance().get(&Key::Admin).unwrap();
     admin.require_auth();
+    if is_frozen(env) {
+        panic_with_error!(env, OracleError::FeedsFrozen);
+    }
+    admin
+}
+
+/// Keeps the contract from being archived: under ~1 week left, extend to ~1 month.
+fn extend_ttl(env: &Env) {
+    env.storage().instance().extend_ttl(100_000, 500_000);
 }
 
 fn feeds(env: &Env) -> Map<Asset, Address> {

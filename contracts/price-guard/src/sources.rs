@@ -78,6 +78,17 @@ pub enum Source {
     Chainlink(Address, BytesN<32>),
 }
 
+impl Source {
+    /// The contract this source reads from.
+    pub fn contract(&self) -> &Address {
+        match self {
+            Source::Sep40(oracle, _) => oracle,
+            Source::RedStoneFeed(feed) => feed,
+            Source::Chainlink(proxy, _) => proxy,
+        }
+    }
+}
+
 /// A raw reading before normalisation.
 pub struct Reading {
     pub price: i128,

@@ -2,7 +2,7 @@ extern crate std;
 
 use crate::{Asset, GuardOracle, GuardOracleClient, PriceData};
 use mock_oracle::{Asset as MockAsset, MockOracle, MockOracleClient};
-use price_guard::{Asset as GuardAsset, Config, PriceGuard, Source};
+use price_guard::{Asset as GuardAsset, Config, Feed, PriceGuard, Source};
 use soroban_sdk::{
     testutils::{Address as _, Ledger},
     Address, Env, Symbol, Vec,
@@ -49,15 +49,14 @@ fn world() -> World {
     let mut sources = Vec::new(&env);
     for _ in 0..3 {
         let id = env.register(MockOracle, (&admin, 7u32));
-        sources.push_back(Source::Sep40(
-            id.clone(),
-            GuardAsset::Stellar(token.clone()),
-        ));
+        sources.push_back(Feed {
+            source: Source::Sep40(id.clone(), GuardAsset::Stellar(token.clone())),
+            max_age: 600,
+        });
         mocks.push(id);
     }
     let config = Config {
         sources,
-        max_age: 600,
         max_future_drift: 60,
         max_deviation_bps: 200,
         min_sources: 2,
@@ -160,4 +159,33 @@ fn only_admin_can_map_feeds() {
     w.env.set_auths(&[]);
     let r = o.try_set_feed(&Asset::Other(Symbol::new(&w.env, "ETH")), &w.admin);
     assert!(r.is_err());
+}
+
+#[test]
+fn freezing_needs_frozen_guards_and_is_permanent() {
+    let w = world();
+    let o = GuardOracleClient::new(&w.env, &w.oracle);
+    let asset = Asset::Stellar(w.token.clone());
+    let guard = o.feed(&asset).unwrap();
+    let err = |e: crate::OracleError| Err(Ok(soroban_sdk::Error::from_contract_error(e as u32)));
+
+    // An admin could still swap the guard's sources, so the oracle refuses to freeze.
+    assert_eq!(o.try_freeze(), err(crate::OracleError::GuardNotFrozen));
+
+    price_guard::PriceGuardClient::new(&w.env, &guard).freeze();
+    o.freeze();
+    assert!(o.is_frozen());
+
+    let frozen = err(crate::OracleError::FeedsFrozen);
+    assert_eq!(o.try_set_feed(&asset, &w.admin), frozen);
+    assert_eq!(o.try_remove_feed(&asset), frozen);
+    assert_eq!(o.feed(&asset), Some(guard));
+}
+
+#[test]
+fn an_empty_oracle_cannot_be_frozen() {
+    let w = world();
+    let o = GuardOracleClient::new(&w.env, &w.oracle);
+    o.remove_feed(&Asset::Stellar(w.token.clone()));
+    assert!(o.try_freeze().is_err());
 }

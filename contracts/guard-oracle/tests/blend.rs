@@ -17,7 +17,7 @@ extern crate std;
 
 use guard_oracle::{Asset, GuardOracle, GuardOracleClient};
 use mock_oracle::{Asset as MockAsset, MockOracle, MockOracleClient};
-use price_guard::{Asset as GuardAsset, Config, PriceGuard, Source};
+use price_guard::{Asset as GuardAsset, Config, Feed, PriceGuard, Source};
 use soroban_sdk::{
     testutils::{Address as _, BytesN as _, Ledger},
     token::{StellarAssetClient, TokenClient},
@@ -201,11 +201,13 @@ fn world() -> World {
     let guard_for = |token: &Address| {
         let mut sources = Vec::new(&env);
         for m in &mocks {
-            sources.push_back(Source::Sep40(m.clone(), GuardAsset::Stellar(token.clone())));
+            sources.push_back(Feed {
+                source: Source::Sep40(m.clone(), GuardAsset::Stellar(token.clone())),
+                max_age: 600,
+            });
         }
         let config = Config {
             sources,
-            max_age: 600,
             max_future_drift: 60,
             max_deviation_bps: 200,
             min_sources: 2,

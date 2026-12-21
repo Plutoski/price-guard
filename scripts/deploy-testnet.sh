@@ -66,8 +66,10 @@ BTC='{"Other":"BTC"}'
 log "Deploying LIVE guard (Reflector + RedStone + Chainlink, BTC/USD)"
 LIVE_CONFIG=$(jq -nc \
   --arg r "$REFLECTOR_CEX" --arg rs "$REDSTONE_BTC" --arg cl "$CHAINLINK_PROXY" --arg id "$CHAINLINK_BTC_ID" '
-  { sources: [ {Sep40: [$r, {Other: "BTC"}]}, {RedStoneFeed: $rs}, {Chainlink: [$cl, $id]} ],
-    max_age: 7200, max_future_drift: 120, max_deviation_bps: 200, min_sources: 2, decimals: 14 }')
+  { sources: [ {source: {Sep40: [$r, {Other: "BTC"}]}, max_age: 900},
+               {source: {RedStoneFeed: $rs}, max_age: 7200},
+               {source: {Chainlink: [$cl, $id]}, max_age: 7200} ],
+    max_future_drift: 120, max_deviation_bps: 200, min_sources: 2, decimals: 14 }')
 deploy live_guard price_guard.wasm -- --admin "$ADMIN" --config "$LIVE_CONFIG"
 LIVE_GUARD="$DEPLOYED"; LIVE_GUARD_TX="$LAST_TX"
 deploy live_demo lending_demo.wasm -- --guard "$LIVE_GUARD" --ltv_bps 5000
@@ -78,6 +80,16 @@ deploy live_oracle guard_oracle.wasm -- --admin "$ADMIN" --decimals 7 --base '{"
 LIVE_ORACLE="$DEPLOYED"; LIVE_ORACLE_TX="$LAST_TX"
 invoke live_oracle_map "$LIVE_ORACLE" -- set_feed --asset "$BTC" --guard "$LIVE_GUARD"
 LIVE_ORACLE_MAP_TX="$LAST_TX"
+
+log "Freezing the live guard and oracle: from here nobody can change what they trust"
+invoke live_guard_freeze "$LIVE_GUARD" -- freeze; LIVE_GUARD_FREEZE_TX="$LAST_TX"
+invoke live_oracle_freeze "$LIVE_ORACLE" -- freeze; LIVE_ORACLE_FREEZE_TX="$LAST_TX"
+invoke live_guard_is_frozen "$LIVE_GUARD" -- is_frozen; LIVE_GUARD_FROZEN="$RUN_OUT"
+invoke live_oracle_is_frozen "$LIVE_ORACLE" -- is_frozen; LIVE_ORACLE_FROZEN="$RUN_OUT"
+if [ "$LIVE_GUARD_FROZEN" != "true" ] || [ "$LIVE_ORACLE_FROZEN" != "true" ]; then
+  echo "✖ live guard or oracle did not freeze" >&2
+  exit 1
+fi
 
 log "Reading live report"
 invoke live_report "$LIVE_GUARD" -- report
@@ -100,8 +112,8 @@ deploy mock1 mock_oracle.wasm -- --admin "$ADMIN" --decimals 14; M1="$DEPLOYED"
 deploy mock2 mock_oracle.wasm -- --admin "$ADMIN" --decimals 14; M2="$DEPLOYED"
 deploy mock3 mock_oracle.wasm -- --admin "$ADMIN" --decimals 14; M3="$DEPLOYED"
 DEMO_CONFIG=$(jq -nc --arg a "$M1" --arg b "$M2" --arg c "$M3" '
-  { sources: [ {Sep40: [$a, {Other: "BTC"}]}, {Sep40: [$b, {Other: "BTC"}]}, {Sep40: [$c, {Other: "BTC"}]} ],
-    max_age: 600, max_future_drift: 60, max_deviation_bps: 200, min_sources: 2, decimals: 14 }')
+  { sources: [ $a, $b, $c | {source: {Sep40: [., {Other: "BTC"}]}, max_age: 600} ],
+    max_future_drift: 60, max_deviation_bps: 200, min_sources: 2, decimals: 14 }')
 deploy demo_guard price_guard.wasm -- --admin "$ADMIN" --config "$DEMO_CONFIG"; DEMO_GUARD="$DEPLOYED"
 deploy demo_lending lending_demo.wasm -- --guard "$DEMO_GUARD" --ltv_bps 5000; DEMO_LENDING="$DEPLOYED"
 deploy demo_oracle guard_oracle.wasm -- --admin "$ADMIN" --decimals 7 --base '{"Other":"USD"}'; DEMO_ORACLE="$DEPLOYED"
@@ -137,7 +149,7 @@ scenario healthy "Three healthy oracles agree" approved
 
 log "Scenario 2: attacker pumps one oracle 10x"
 set_price s2_m3 "$M3" 1000000 "$(date +%s)"
-scenario pump "One oracle pumped 10x: voted out, loan unchanged" approved
+scenario pump "One oracle pumped 10x: voted out, loan moves \$5" approved
 
 log "Scenario 3: two oracles go stale (2h old)"
 OLD=$(( $(date +%s) - 7200 ))
@@ -161,6 +173,7 @@ jq -n \
   --arg live_demo "$LIVE_DEMO" --arg live_demo_tx "$LIVE_DEMO_TX" \
   --argjson live_report "$LIVE_REPORT" --argjson live_quote "$LIVE_QUOTE" --arg live_quote_tx "$LIVE_QUOTE_TX" \
   --arg live_oracle "$LIVE_ORACLE" --arg live_oracle_tx "$LIVE_ORACLE_TX" --arg live_oracle_map_tx "$LIVE_ORACLE_MAP_TX" \
+  --arg guard_freeze_tx "$LIVE_GUARD_FREEZE_TX" --arg oracle_freeze_tx "$LIVE_ORACLE_FREEZE_TX" \
   --argjson live_lastprice "$LIVE_LASTPRICE" --arg demo_oracle "$DEMO_ORACLE" \
   --arg m1 "$M1" --arg m2 "$M2" --arg m3 "$M3" --arg demo_guard "$DEMO_GUARD" --arg demo_lending "$DEMO_LENDING" \
   --argjson scenarios "$SCENARIOS" \
@@ -171,6 +184,7 @@ jq -n \
   live: { guard: $live_guard, guard_deploy_tx: $live_guard_tx, lending_demo: $live_demo, lending_demo_deploy_tx: $live_demo_tx,
           report_at_deploy: $live_report, quote_at_deploy: $live_quote, quote_tx: $live_quote_tx,
           guard_oracle: $live_oracle, guard_oracle_deploy_tx: $live_oracle_tx, guard_oracle_set_feed_tx: $live_oracle_map_tx,
+          guard_freeze_tx: $guard_freeze_tx, guard_oracle_freeze_tx: $oracle_freeze_tx,
           sep40_lastprice_at_deploy: $live_lastprice },
   demo: { mock_oracles: [$m1, $m2, $m3], guard: $demo_guard, lending_demo: $demo_lending, guard_oracle: $demo_oracle,
           scenarios: $scenarios }

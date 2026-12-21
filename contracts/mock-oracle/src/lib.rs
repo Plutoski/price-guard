@@ -43,6 +43,7 @@ impl MockOracle {
         env.storage()
             .instance()
             .set(&Key::Base, &Asset::Other(Symbol::new(&env, "USD")));
+        env.storage().instance().extend_ttl(100_000, 500_000);
     }
 
     /// Admin-only: set the price the oracle will report for `asset`.
