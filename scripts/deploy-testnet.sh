@@ -61,7 +61,6 @@ ADMIN="$(stellar keys address "$KEY")"
 echo "admin: $ADMIN"
 
 BTC='{"Other":"BTC"}'
-NOW="$(date +%s)"
 
 # ---------------------------------------------------------------- live guard
 log "Deploying LIVE guard (Reflector + RedStone + Chainlink, BTC/USD)"
@@ -74,10 +73,21 @@ LIVE_GUARD="$DEPLOYED"; LIVE_GUARD_TX="$LAST_TX"
 deploy live_demo lending_demo.wasm -- --guard "$LIVE_GUARD" --ltv_bps 5000
 LIVE_DEMO="$DEPLOYED"; LIVE_DEMO_TX="$LAST_TX"
 
+log "Deploying LIVE Guard Oracle (SEP-40 drop-in, BTC -> live guard)"
+deploy live_oracle guard_oracle.wasm -- --admin "$ADMIN" --decimals 7 --base '{"Other":"USD"}'
+LIVE_ORACLE="$DEPLOYED"; LIVE_ORACLE_TX="$LAST_TX"
+invoke live_oracle_map "$LIVE_ORACLE" -- set_feed --asset "$BTC" --guard "$LIVE_GUARD"
+LIVE_ORACLE_MAP_TX="$LAST_TX"
+
 log "Reading live report"
 invoke live_report "$LIVE_GUARD" -- report
 LIVE_REPORT="$RUN_OUT"
 jq . <<<"$LIVE_REPORT"
+
+log "Live SEP-40 read: lastprice(BTC) through Guard Oracle"
+invoke live_lastprice "$LIVE_ORACLE" -- lastprice --asset "$BTC"
+LIVE_LASTPRICE="${RUN_OUT:-null}"
+echo "$LIVE_LASTPRICE"
 
 log "Live quote: borrow against 1 BTC"
 invoke live_quote "$LIVE_DEMO" -- quote --borrower "$ADMIN" --collateral 10000000
@@ -94,6 +104,8 @@ DEMO_CONFIG=$(jq -nc --arg a "$M1" --arg b "$M2" --arg c "$M3" '
     max_age: 600, max_future_drift: 60, max_deviation_bps: 200, min_sources: 2, decimals: 14 }')
 deploy demo_guard price_guard.wasm -- --admin "$ADMIN" --config "$DEMO_CONFIG"; DEMO_GUARD="$DEPLOYED"
 deploy demo_lending lending_demo.wasm -- --guard "$DEMO_GUARD" --ltv_bps 5000; DEMO_LENDING="$DEPLOYED"
+deploy demo_oracle guard_oracle.wasm -- --admin "$ADMIN" --decimals 7 --base '{"Other":"USD"}'; DEMO_ORACLE="$DEPLOYED"
+invoke demo_oracle_map "$DEMO_ORACLE" -- set_feed --asset "$BTC" --guard "$DEMO_GUARD"
 
 E14="00000000000000"
 TXS="[]"
@@ -108,11 +120,13 @@ clear_price() { # clear_price <log> <oracle>
 
 SCENARIOS="[]"
 scenario() { # scenario <id> <title> <expect>   (quotes, records, resets TXS)
+  invoke "$1_lastprice" "$DEMO_ORACLE" -- lastprice --asset "$BTC"
+  local view="${RUN_OUT:-null}"
   invoke "$1_quote" "$DEMO_LENDING" -- quote --borrower "$ADMIN" --collateral 10000000
-  echo "→ $RUN_OUT (tx $LAST_TX)"
+  echo "→ $RUN_OUT (tx $LAST_TX), SEP-40 lastprice: $view"
   SCENARIOS=$(jq -c --arg id "$1" --arg t "$2" --arg e "$3" --argjson s "$TXS" \
-    --argjson q "$RUN_OUT" --arg qtx "$LAST_TX" \
-    '. + [{id: $id, title: $t, expect: $e, setup_txs: $s, quote: $q, quote_tx: $qtx}]' <<<"$SCENARIOS")
+    --argjson q "$RUN_OUT" --arg qtx "$LAST_TX" --argjson v "$view" \
+    '. + [{id: $id, title: $t, expect: $e, setup_txs: $s, quote: $q, quote_tx: $qtx, sep40_lastprice: $v}]' <<<"$SCENARIOS")
   TXS="[]"
 }
 
@@ -146,6 +160,8 @@ jq -n \
   --arg live_guard "$LIVE_GUARD" --arg live_guard_tx "$LIVE_GUARD_TX" \
   --arg live_demo "$LIVE_DEMO" --arg live_demo_tx "$LIVE_DEMO_TX" \
   --argjson live_report "$LIVE_REPORT" --argjson live_quote "$LIVE_QUOTE" --arg live_quote_tx "$LIVE_QUOTE_TX" \
+  --arg live_oracle "$LIVE_ORACLE" --arg live_oracle_tx "$LIVE_ORACLE_TX" --arg live_oracle_map_tx "$LIVE_ORACLE_MAP_TX" \
+  --argjson live_lastprice "$LIVE_LASTPRICE" --arg demo_oracle "$DEMO_ORACLE" \
   --arg m1 "$M1" --arg m2 "$M2" --arg m3 "$M3" --arg demo_guard "$DEMO_GUARD" --arg demo_lending "$DEMO_LENDING" \
   --argjson scenarios "$SCENARIOS" \
   --arg reflector "$REFLECTOR_CEX" --arg redstone "$REDSTONE_BTC" --arg chainlink "$CHAINLINK_PROXY" --arg cl_id "$CHAINLINK_BTC_ID" '
@@ -153,15 +169,18 @@ jq -n \
   network: $network, deployed_at: $at, admin: $admin,
   oracles: { reflector_cex: $reflector, redstone_btc_feed: $redstone, chainlink_proxy: $chainlink, chainlink_btc_feed_id: $cl_id },
   live: { guard: $live_guard, guard_deploy_tx: $live_guard_tx, lending_demo: $live_demo, lending_demo_deploy_tx: $live_demo_tx,
-          report_at_deploy: $live_report, quote_at_deploy: $live_quote, quote_tx: $live_quote_tx },
-  demo: { mock_oracles: [$m1, $m2, $m3], guard: $demo_guard, lending_demo: $demo_lending, scenarios: $scenarios }
+          report_at_deploy: $live_report, quote_at_deploy: $live_quote, quote_tx: $live_quote_tx,
+          guard_oracle: $live_oracle, guard_oracle_deploy_tx: $live_oracle_tx, guard_oracle_set_feed_tx: $live_oracle_map_tx,
+          sep40_lastprice_at_deploy: $live_lastprice },
+  demo: { mock_oracles: [$m1, $m2, $m3], guard: $demo_guard, lending_demo: $demo_lending, guard_oracle: $demo_oracle,
+          scenarios: $scenarios }
 }' > "$OUT"
 
 log "Checking every scenario matched its expected outcome"
 # approved => quote has "Approved"; refused => quote has "Refused". Fail loudly otherwise.
 BAD=$(jq -r '.demo.scenarios[]
-  | select((.expect == "approved" and (.quote | has("Approved") | not))
-        or (.expect == "refused"  and (.quote | has("Refused")  | not)))
+  | select((.expect == "approved" and ((.quote | has("Approved") | not) or .sep40_lastprice == null))
+        or (.expect == "refused"  and ((.quote | has("Refused")  | not) or .sep40_lastprice != null)))
   | .id' "$OUT" | tr '\n' ' ')
 if [ -n "$BAD" ]; then
   echo "✖ Unexpected outcome in scenario(s): $BAD" >&2

@@ -198,6 +198,40 @@ export default function Home() {
           </div>
         </section>
 
+        {/* ---------------------------------------------------------------- blend */}
+        <section className="blend container" aria-labelledby="blend-title">
+          <div className="blend__text">
+            <h2 id="blend-title">Swap one address in a Blend pool.</h2>
+            <p className="lead">
+              Guard Oracle speaks SEP-40. Same attack, real Blend v2 pool:
+            </p>
+            <a className="btn" href={`${REPO_URL}/blob/main/contracts/guard-oracle/tests/blend.rs`}>
+              Read the test
+            </a>
+          </div>
+          <table className="versus">
+            <thead>
+              <tr>
+                <th scope="col">Attack on 1 BTC of collateral</th>
+                <th scope="col">One oracle</th>
+                <th scope="col">Guard Oracle</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">One feed pumped 10x</th>
+                <td data-bad="true">Lends $300,000</td>
+                <td>Refuses; $50,000 still works</td>
+              </tr>
+              <tr>
+                <th scope="row">Feeds two hours old</th>
+                <td data-bad="true">Keeps lending</td>
+                <td>Stops lending</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
         {/* ---------------------------------------------------------------- truth table */}
         <section className="truth container" aria-labelledby="truth-title">
           <h2 id="truth-title">What is real, what is staged.</h2>
@@ -211,8 +245,8 @@ export default function Home() {
               <p>Mock oracles we control. Reflector cannot be pumped.</p>
             </li>
             <li className="truth__cell">
-              <h3>Lending demo</h3>
-              <p>Records each limit on chain. Moves no tokens.</p>
+              <h3>Blend result</h3>
+              <p>Unmodified Blend v2 pool contract, run in our test suite.</p>
             </li>
             <li className="truth__cell">
               <h3>Mainnet</h3>

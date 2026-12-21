@@ -3,12 +3,13 @@
 **One price, three oracles, no blind trust.** A Soroban contract that reads Reflector, RedStone and Chainlink on Stellar, takes the median, and **refuses** to answer when prices are stale, missing or manipulated.
 
 [![CI](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/contract%20tests-24%20passing-2b5cff)
+![tests](https://img.shields.io/badge/contract%20tests-33%20passing-2b5cff)
 ![network](https://img.shields.io/badge/Stellar-testnet-0b1020)
 ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
 - **Live site:** _added after the first Vercel deploy_
 - **Proof on testnet:** see [Testnet proof](#testnet-proof): every scenario links to its transaction
+- **Drop-in for Blend:** [Guard Oracle](#drop-in-for-blend-pools) is a SEP-40 oracle, tested against the real Blend v2 pool contract
 - **Built for:** [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail)
 
 > **Status:** testnet only. The live guard reads real oracle feeds; the attack scenarios use mock oracles we control (you cannot pump Reflector). The lending demo computes limits and moves no tokens. Details in [What is real](#what-is-real-and-what-is-not).
@@ -48,6 +49,19 @@ Most lending and trading contracts trust **one** oracle. When that feed stops up
 
 Testnet addresses and where each interface comes from: [`docs/ORACLES.md`](docs/ORACLES.md).
 
+## Drop-in for Blend pools
+
+A Blend pool takes **one oracle address** and calls SEP-40 `lastprice(Asset::Stellar(token))` and `decimals()`. [`contracts/guard-oracle`](contracts/guard-oracle/src/lib.rs) is that oracle: each asset is priced by its own Price Guard, and when a guard refuses, `lastprice` returns `None`, so the pool stops instead of lending on a bad price. Switching a pool to it is one address change.
+
+[`tests/blend.rs`](contracts/guard-oracle/tests/blend.rs) runs the **unmodified Blend v2 pool WASM** (from `blend-contract-sdk` 2.25.0, MIT, [fixtures](contracts/guard-oracle/tests/fixtures/blend/README.md)) with two identical pools, 1,000,000 USDC of liquidity, and an attacker holding 1 BTC worth $100,000:
+
+| Attack | Pool on one oracle | Pool on Guard Oracle |
+|---|---|---|
+| One of three feeds pumped 10x | **lends 300,000 USDC** | refuses; the honest $50,000 loan still works |
+| Every feed 2 hours old | **keeps lending** | stops lending |
+
+Run it: `cargo test -p guard-oracle --test blend`. It runs in CI on every push.
+
 ## Testnet proof
 
 Run by the **Deploy to testnet** workflow ([`.github/workflows/deploy-testnet.yml`](.github/workflows/deploy-testnet.yml) → [`scripts/deploy-testnet.sh`](scripts/deploy-testnet.sh)). The script fails if any scenario does not produce its expected outcome. Full output: [`deployments/testnet.json`](deployments/testnet.json).
@@ -57,6 +71,7 @@ _Filled in from `deployments/testnet.json` after the first deploy run:_
 | Contract / scenario | Expected | Result | Transaction |
 |---|---|---|---|
 | Live guard (Reflector + RedStone + Chainlink BTC/USD) | deployed | | |
+| Live Guard Oracle, `lastprice(BTC)` | guarded price | | |
 | Three healthy oracles agree | approve | | |
 | One oracle pumped 10x | approve at honest price | | |
 | Two oracles 2h stale | refuse (code 2) | | |
@@ -79,7 +94,7 @@ stellar contract invoke --network testnet --source <any-funded-key> \
 Requirements: Rust (stable) with the `wasm32v1-none` target, Node 22, and the Stellar CLI v23 or newer.
 
 ```bash
-# contracts: 24 tests (CI also runs cargo fmt --check and clippy)
+# contracts: 33 tests, including the Blend pool test (CI also runs cargo fmt --check and clippy)
 cargo test
 
 # build the WASM
@@ -96,7 +111,7 @@ No environment variables or secrets are needed. The deploy script generates its 
 
 ## Tests
 
-`cargo test` runs 24 tests across the three contracts. Highlights:
+`cargo test` runs 33 tests across the four contracts. Highlights:
 
 | Test | Shows |
 |---|---|
@@ -107,6 +122,9 @@ No environment variables or secrets are needed. The deploy script generates its 
 | `reads_redstone_and_chainlink_formats` | U256 / milliseconds and I256 / 18 decimals normalise to the same price |
 | `wrong_interface_is_unavailable_not_a_crash` | pointing a source at the wrong contract can't break the guard |
 | `invalid_configs_are_rejected`, `only_admin_can_change_config` | config safety |
+| `pumping_one_oracle_drains_the_naive_pool_but_not_the_guarded_one` | real Blend v2 pool: single oracle lends 300k USDC, Guard Oracle refuses |
+| `stale_oracles_stop_the_guarded_pool` | real Blend v2 pool: keeps lending on 2h-old prices unless guarded |
+| `speaks_sep40_through_the_client_blend_uses` | Guard Oracle answers through a verbatim copy of `sep-40-oracle`'s client |
 
 ## Use it from your contract
 
@@ -129,6 +147,7 @@ See [`contracts/lending-demo`](contracts/lending-demo/src/lib.rs) for a complete
 | Live guard reading Reflector, RedStone, Chainlink BTC/USD | Real testnet feeds. Testnet feeds can update slowly, so a source may show `Stale`; the board shows that honestly |
 | Attack scenarios | **Mock oracles** ([`contracts/mock-oracle`](contracts/mock-oracle/src/lib.rs)) that an admin controls, because real oracles can't be manipulated on demand |
 | Lending demo | Computes a borrow limit and emits an event. **Moves no tokens** |
+| Guard Oracle (SEP-40) | Real, tested, deployed to testnet. The Blend comparison runs in the test suite against Blend's own pool WASM; we did not deploy a Blend pool on testnet |
 | RedStone / Chainlink adapters | Written against their published interfaces ([docs/ORACLES.md](docs/ORACLES.md)). If a deployed contract differs, that source reads as `Unavailable`, never as a price |
 | Mainnet | Not deployed |
 
@@ -144,6 +163,7 @@ contracts/
   price-guard/     the guard: src/lib.rs (algorithm), src/sources.rs (oracle adapters), src/test.rs
   mock-oracle/     admin-controlled SEP-40 oracle for the attack demo
   lending-demo/    borrow-limit consumer that only trusts the guard
+  guard-oracle/    SEP-40 oracle over Price Guard (drop-in for Blend); tests/blend.rs
 scripts/deploy-testnet.sh   deploy + scenarios + self-check
 web/               Next.js site with the live oracle board
 docs/              build plan, oracle sources

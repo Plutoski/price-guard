@@ -129,6 +129,16 @@ tr[data-state="unavailable"] .state { color: oklch(from var(--color-paper) l c h
 .departures a:hover { color: var(--color-accent-2); }
 .band__note { font-size: var(--text-sm); color: oklch(from var(--color-paper) l c h / 0.7); }
 
+/* ---------------------------------------------------------------- blend */
+.blend { padding-block: var(--section-gap); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-3xl); align-items: start; }
+.blend__text { display: grid; gap: var(--space-lg); justify-items: start; }
+.versus { width: 100%; border-collapse: collapse; border-top: var(--rule-bar) solid var(--color-ink); }
+.versus thead th { text-align: left; font-size: var(--text-xs); font-weight: 500; color: var(--color-muted); padding: var(--space-sm) var(--space-md); border-bottom: var(--rule-bar) solid var(--color-ink); }
+.versus tbody th, .versus td { text-align: left; padding: var(--space-lg) var(--space-md); border-bottom: var(--rule-hair) solid var(--color-rule); vertical-align: top; }
+.versus tbody th { font-weight: 500; }
+.versus td { font-weight: 800; font-size: var(--text-title); line-height: 1.2; }
+.versus td[data-bad="true"] { background: var(--color-accent-2); }
+
 /* ---------------------------------------------------------------- truth table */
 .truth { padding-block: var(--section-gap); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-3xl); align-items: start; }
 .truth__grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: var(--rule-bar) solid var(--color-ink); }
@@ -147,7 +157,9 @@ tr[data-state="unavailable"] .state { color: oklch(from var(--color-paper) l c h
 
 /* ---------------------------------------------------------------- narrow screens */
 @media (max-width: 60rem) {
-  .hero, .stage, .truth { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); }
+  .hero, .stage, .truth, .blend { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); }
+  .versus td { font-size: var(--text-md); }
+  .versus th, .versus td { padding: var(--space-sm) var(--space-xs); }
   .truth__grid { grid-template-columns: minmax(0, 1fr); }
   .truth__cell { min-height: 0; padding: var(--space-lg); }
   .hero { min-height: 0; }
