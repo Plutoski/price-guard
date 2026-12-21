@@ -30,11 +30,14 @@ pub trait Sep40 {
 }
 
 /// RedStone single-feed contract (push model), e.g. BTC/USD feed on testnet.
+/// Interface as deployed (stellar.expert, testnet CA4ANRUJ…PC3L):
+/// `read_price_and_timestamp() -> Result<(U256, u64), Error>` and `decimals() -> u64`.
+/// Note `decimals` is u64 here, unlike SEP-40's u32.
 #[allow(dead_code)]
 #[contractclient(name = "RedStoneFeedClient")]
 pub trait RedStoneFeed {
     fn read_price_and_timestamp(env: Env) -> (U256, u64);
-    fn decimals(env: Env) -> u32;
+    fn decimals(env: Env) -> u64;
 }
 
 /// Chainlink Data Feeds proxy round (from smartcontractkit/chainlink-stellar).
@@ -118,8 +121,8 @@ pub fn read(env: &Env, source: &Source) -> Option<Reading> {
                 Ok(Ok(v)) => v,
                 _ => return None,
             };
-            let decimals = match client.try_decimals() {
-                Ok(Ok(d)) => d,
+            let decimals: u32 = match client.try_decimals() {
+                Ok(Ok(d)) => d.try_into().ok()?,
                 _ => return None,
             };
             let price: i128 = price.to_u128()?.try_into().ok()?;

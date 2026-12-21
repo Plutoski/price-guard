@@ -16,7 +16,8 @@ const BTC_PRICE: i128 = 100_000 * D14; // $100,000 at 14 decimals
 
 // ---------------------------------------------------------------- test doubles
 
-/// RedStone-style single feed: price as U256, timestamp in MILLISECONDS.
+/// RedStone-style single feed, matching the deployed testnet interface:
+/// price as U256, timestamp in MILLISECONDS, `decimals() -> u64`.
 #[contract]
 pub struct FakeRedStone;
 
@@ -37,7 +38,7 @@ impl FakeRedStone {
         let t: u64 = env.storage().instance().get(&RsKey::Ts).unwrap();
         (U256::from_u128(&env, p), t)
     }
-    pub fn decimals(_env: Env) -> u32 {
+    pub fn decimals(_env: Env) -> u64 {
         8
     }
 }
