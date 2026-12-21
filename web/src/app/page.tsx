@@ -87,7 +87,8 @@ export default function Home() {
             <h2 id="blend-title">One bad price cost $10M.</h2>
             <p className="lead">
               In February a manipulated price <a href={INCIDENT_URL}>drained a Blend pool</a> on Stellar. We replayed
-              its loans on testnet, on two real Blend v2 pool contracts. Each answer links to its transaction.
+              its loans on testnet, on real Blend v2 pool contracts. New pools
+              can use Guard Oracle. For existing pools, anyone can trip a breaker that pauses borrowing.
             </p>
             <a className="btn" href={`${REPO_URL}/blob/main/docs/YIELDBLOX.md`}>
               Read the replay
@@ -99,6 +100,7 @@ export default function Home() {
                 <th scope="col">USTRY reported at $106.74, not $1.06</th>
                 <th scope="col">One oracle</th>
                 <th scope="col">Guard Oracle</th>
+                <th scope="col">One oracle, breaker tripped</th>
               </tr>
             </thead>
             <tbody>
@@ -110,6 +112,9 @@ export default function Home() {
                 <td>
                   <TxLink tx={replayTx("guarded", "borrow_1")}>Refused</TxLink>
                 </td>
+                <td>
+                  <TxLink tx={replayTx("breaker", "borrow_1")}>Refused</TxLink>
+                </td>
               </tr>
               <tr>
                 <th scope="row">Borrow 61,249,278 XLM</th>
@@ -119,10 +124,14 @@ export default function Home() {
                 <td>
                   <TxLink tx={replayTx("guarded", "borrow_2")}>Refused</TxLink>
                 </td>
+                <td>
+                  <TxLink tx={replayTx("breaker", "borrow_2")}>Refused</TxLink>
+                </td>
               </tr>
               <tr>
                 <th scope="row">Lost by the pool</th>
                 <td data-bad="true">$10.86M</td>
+                <td>$0</td>
                 <td>$0</td>
               </tr>
             </tbody>

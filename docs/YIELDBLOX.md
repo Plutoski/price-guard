@@ -1,6 +1,6 @@
 # Replaying the YieldBlox hack
 
-On 22 February 2026 an attacker borrowed about $10.86M from the YieldBlox DAO pool on Blend v2, valued at the pool's own oracle prices. (Published loss estimates range from about $10.2M upwards.) [`contracts/guard-oracle/tests/blend.rs`](../contracts/guard-oracle/tests/blend.rs) replays its two loans against two pools that run the unmodified Blend v2 pool contract. The pools are identical except for their oracle.
+On 22 February 2026 an attacker borrowed about $10.86M from the YieldBlox DAO pool on Blend v2, valued at the pool's own oracle prices. (Published loss estimates range from about $10.2M upwards.) [`contracts/guard-oracle/tests/blend.rs`](../contracts/guard-oracle/tests/blend.rs) replays its two loans against two pools that run the unmodified Blend v2 pool contract. The pools are identical except for their oracle. A third pool, on testnet, keeps the single oracle but has a [Pool Breaker](../README.md#a-breaker-for-pools-that-already-exist) as its admin.
 
 ```bash
 cargo test -p guard-oracle --test blend february_2026
@@ -26,26 +26,31 @@ Before the price is manipulated, the single-oracle pool refuses the first loan t
 - The tokens are worthless test tokens (`TUSDC`, `TXLM`, `TUSTRY`, `TBLND`) and the three oracles are mocks.
 - The script fails unless every step has the outcome in the table above.
 
-Run on 2026-12-21 20:45 UTC. Full output: [`deployments/yieldblox-replay.json`](../deployments/yieldblox-replay.json).
+Run on 2026-12-21 21:08 UTC. Full output: [`deployments/yieldblox-replay.json`](../deployments/yieldblox-replay.json).
 
-| Step | Pool on one oracle [`CD5AKR…OGUL`](https://stellar.expert/explorer/testnet/contract/CD5AKRR5JWW5T3EF7E5GINCT5LLEOTQBXEJXZUTB7RJHQBWZFEHDOGUL) | Pool on Guard Oracle [`CCO6FQ…3Y5D`](https://stellar.expert/explorer/testnet/contract/CCO6FQSJMVYWP5OLRFTAFHUK3LYOTQSCLWZYKZAR5CL6PQ7OYRR63Y5D) |
-|---|---|---|
-| Supply 1 | [Supplied](https://stellar.expert/explorer/testnet/tx/ef3580d59553f921525c8a1f95eeb3fecb9371f81b5b8be12dcc9f7932bf508b) | [Supplied](https://stellar.expert/explorer/testnet/tx/cbb7f97abdca0dbe74123de7f9a57fc32001a8d8f1423e63f646746cba49eb97) |
-| Control: borrow 1 at the honest price | [Refused, code 1205](https://stellar.expert/explorer/testnet/tx/f0198085086abf054ce28fa34ba9c3338a051041ddc35438a58550b5ac245f06) | [Refused, code 1205](https://stellar.expert/explorer/testnet/tx/57fd788f85150c717618da2ce0f1e48bfc53694b6746dd262449657801e63e52) |
-| Borrow 1 | [Lent](https://stellar.expert/explorer/testnet/tx/3190a022c4278aab427afa60b7d11363fe8326a2dcc743ada6362d9fc6bf3727) | [Refused, code 1205](https://stellar.expert/explorer/testnet/tx/d1a8ca6798dbe12a2c88add326d4db9aff5df46b024da4a13af0d1ac2bb2c867) |
-| Supply 2 | [Supplied](https://stellar.expert/explorer/testnet/tx/556c5fb81d9252b7b1d54570ac6dc3fd28f80ec22c0664285f8fae1240bbc602) | [Supplied](https://stellar.expert/explorer/testnet/tx/2277f007c734220c207ecaf0cfd1a3fdf75a1920920f8f8c8b1b49f00853144b) |
-| Borrow 2 | [Lent](https://stellar.expert/explorer/testnet/tx/29dd58586671c89de546d580fcb6849d32940c1d298d8e99858c97d2e47c1c5d) | [Refused, code 1205](https://stellar.expert/explorer/testnet/tx/bc502ecfb0335a8f61bc2ecd13e891bd303e80420a21b013e030f61b16753a1b) |
-| Honest loan, 100,000 USDC | not run | [Lent](https://stellar.expert/explorer/testnet/tx/e35ad778feded22d492887ca3bec7332533c9affff05af334a0fc337705ad7e5) |
-| USDC left of 1,500,000 | 499,803 | 1,400,000 |
-| XLM left of 110,000,000 | 48,750,722 | 110,000,000 |
+| Step, in order | One oracle [`CATM5L…ITLB`](https://stellar.expert/explorer/testnet/contract/CATM5LL6TTAEX547HGMG4THMVVS5SJJKOK2ZR53CPKXVS2I6Z2PXITLB) | Guard Oracle [`CBJDY3…AM5X`](https://stellar.expert/explorer/testnet/contract/CBJDY3TEGRA4AASAJGBPGOLWTDR4UAJRCKKLFZMCIWXYHN3L6LC5AM5X) | One oracle and breaker [`CASOXY…GNAE`](https://stellar.expert/explorer/testnet/contract/CASOXYDPRJGMJTHLIOV2X2A3CRYGHHTFXJ24GYXF4HP725A6OF4SGNAE) |
+|---|---|---|---|
+| Supply 1 | [Supplied](https://stellar.expert/explorer/testnet/tx/f94ad3c05de32fc6466f8d61dc194a045d7b78b265cdac7319b2708ad335b225) | [Supplied](https://stellar.expert/explorer/testnet/tx/3464d662704fd45fc2807c3f643aba7fb0ac4c5b004a7897074baccaa988f537) | [Supplied](https://stellar.expert/explorer/testnet/tx/8c3b40680ca67dc795cfdee2b20ea33f9b3b94aef16d4bfc524ed7b8e8086d70) |
+| Control: borrow 1 at the honest price | [Refused, code 1205](https://stellar.expert/explorer/testnet/tx/ab1ca7f62260a7695211e4caf32e4fa2928e0c313ef6399327980a3b24fb6356) | [Refused, code 1205](https://stellar.expert/explorer/testnet/tx/786b677311d40b3f69821706613f5049657a933f2bf3f50f3b62abacf638fad3) | not run |
+| [Third oracle reports $106.7372830](https://stellar.expert/explorer/testnet/tx/dc157cc102fe0365daf9fcaf54995fa56f49f7322de90cf1a393c15a88cfe5f6) | | | |
+| Trip the breaker | | | [Tripped](https://stellar.expert/explorer/testnet/tx/465822e32be6982c238a150278764250bda77030b1114c197061387798b7a725): price 999,408 bps away |
+| Borrow 1 | [Lent](https://stellar.expert/explorer/testnet/tx/9c753818d9686f024a4635e644ed4c0bdd50a32617d277606fda55c23baa5f49) | [Refused, code 1205](https://stellar.expert/explorer/testnet/tx/05c4dc3856f9ccba5885015d7fc4302ee6ae6614b15d5ce687bec82b693c542d) | [Refused, code 1206](https://stellar.expert/explorer/testnet/tx/5f70ebe7b1c1610f96cfc0cd33fce0a3acba2b4906e77bc6c1c15908ce80fa74) |
+| Supply 2 | [Supplied](https://stellar.expert/explorer/testnet/tx/5de498d052cb4108d8d48314dbeb1cb7dd65ff48cd8798f6c5b56ebc505a36aa) | [Supplied](https://stellar.expert/explorer/testnet/tx/c52811b6b16e90aa5fffcc92f6b32c57570e32352fc675005410a51bc8f78b61) | [Supplied](https://stellar.expert/explorer/testnet/tx/8dd039e96e9590f910a7583b03c5aec242eb4ad6d70085e410684672a32856bb) |
+| Borrow 2 | [Lent](https://stellar.expert/explorer/testnet/tx/ec60c47dddddaf7b9f20c6b676917beb5bb05f9fdc14c2b024dc2674c8cd62f4) | [Refused, code 1205](https://stellar.expert/explorer/testnet/tx/68ac75ad6334293545da0ccef45b1d51ec653399cc35b937cc2bb06ac81faa99) | [Refused, code 1206](https://stellar.expert/explorer/testnet/tx/94402756137aa9f473df7722326130ebad3fdb83b6ecd5ac37a3ab028f5505a8) |
+| [Third oracle reports $1.0574237 again](https://stellar.expert/explorer/testnet/tx/a0bbe86b1742af15a28c79b3c82499b26b513eb206cae3374148566a9d98007a), then reset | | | [Reopened](https://stellar.expert/explorer/testnet/tx/fb0c41fe83aae3eae8735efafd4c2a900c8634c81cd3d8c9067b83bc68a5e1ac), pool status 1 (active) |
+| Honest loan, 100,000 USDC | not run | [Lent](https://stellar.expert/explorer/testnet/tx/799f9c61f01de4be8f39af9be906184d679fa5fdd459e2d4fff81c5fc8dcf39e) | [Lent](https://stellar.expert/explorer/testnet/tx/1223e0bb6dc9fe78e88172eb184e164fbcaa193afc2464cdd793d505f58221b1) |
+| USDC left of 1,500,000 | 499,803 | 1,400,000 | 1,400,000 |
+| XLM left of 110,000,000 | 48,750,722 | 110,000,000 | 110,000,000 |
 
-To read a refusal on stellar.expert, click the double arrow beside `borrow(…)`. The transaction status is "Successful" because the attempt was recorded; the pool's answer is in the `loan_attempt` event. In [the refused XLM loan](https://stellar.expert/explorer/testnet/tx/bc502ecfb0335a8f61bc2ecd13e891bd303e80420a21b013e030f61b16753a1b):
+The pools were attacked one after the other. The 100,000 USDC missing from the second and third pools is the honest loan. Code 1206 means borrowing is paused.
+
+A second account created by the script, with no role in the pool or the breaker, `GDMI3D…WB6S`, tripped and reset [`CDOQ2Q…ORVY`](https://stellar.expert/explorer/testnet/contract/CDOQ2QC7BTY5MDCO4IQVVCF2PWA3PJSZ77NKSNY6BZHM6SXFSQ72ORVY). We tripped it before the attacker borrowed; a loan taken first would have gone through. The cooldown was 60 seconds so the script could show the reset; a real pool should use longer.
+
+To read a refusal on stellar.expert, click the double arrow beside `borrow(…)`. The transaction status is "Successful" because the attempt was recorded; the pool's answer is in the `loan_attempt` event. In [the refused XLM loan](https://stellar.expert/explorer/testnet/tx/68ac75ad6334293545da0ccef45b1d51ec653399cc35b937cc2bb06ac81faa99):
 
 1. The third oracle's `lastprice` for USTRY returns `1067372830`, which is $106.7372830.
 2. The USTRY guard's `get_price` returns `10574237` ($1.0574237) with `used: 2`: the third oracle was voted out.
 3. The pool's `submit` fails with error 1205, and the event says `Refused, 1205`.
-
-The guarded pool's missing 100,000 USDC is the honest loan. After the controls, [this transaction](https://stellar.expert/explorer/testnet/tx/019417920f196ca183993b4a6f9025255a3f7a67305b5ae4f93ba9aa35ff85e2) set the third oracle's USTRY price to $106.7372830.
 
 ## Where the numbers come from
 

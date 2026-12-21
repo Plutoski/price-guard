@@ -195,7 +195,7 @@ done
 log "The guarded pool still lends what the real collateral supports"
 borrow guarded "$GUARDED_POOL" honest_loan "$USDC" "$((100000 * ONE))"
 
-log "Breaker pool: an unrelated account pulls the breaker, then the attack arrives"
+log "Breaker pool: a second account with no role in the pool pulls the breaker, then the attack arrives"
 BYSTANDER="$KEY-bystander"
 stellar keys generate "$BYSTANDER" --network "$NETWORK" --fund --overwrite >/dev/null 2>&1 || \
   stellar keys fund "$BYSTANDER" --network "$NETWORK"

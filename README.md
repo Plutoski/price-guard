@@ -76,15 +76,15 @@ Because a pool cannot change its oracle, the oracle should not change underneath
 
 **The February hack, replayed on Stellar testnet with its on-chain amounts and prices.** One oracle reports USTRY at $106.74 instead of $1.06. Every answer below links to its transaction, refusals included:
 
-| Loan | Pool on one oracle [`CD5AKR…OGUL`](https://stellar.expert/explorer/testnet/contract/CD5AKRR5JWW5T3EF7E5GINCT5LLEOTQBXEJXZUTB7RJHQBWZFEHDOGUL) | Pool on Guard Oracle [`CCO6FQ…3Y5D`](https://stellar.expert/explorer/testnet/contract/CCO6FQSJMVYWP5OLRFTAFHUK3LYOTQSCLWZYKZAR5CL6PQ7OYRR63Y5D) |
-|---|---|---|
-| Control at the honest price: 1,000,196 USDC against 13,003 USTRY | [refused](https://stellar.expert/explorer/testnet/tx/f0198085086abf054ce28fa34ba9c3338a051041ddc35438a58550b5ac245f06) | [refused](https://stellar.expert/explorer/testnet/tx/57fd788f85150c717618da2ce0f1e48bfc53694b6746dd262449657801e63e52) |
-| Same loan once one oracle [reports $106.74](https://stellar.expert/explorer/testnet/tx/019417920f196ca183993b4a6f9025255a3f7a67305b5ae4f93ba9aa35ff85e2) | **[lent](https://stellar.expert/explorer/testnet/tx/3190a022c4278aab427afa60b7d11363fe8326a2dcc743ada6362d9fc6bf3727)** | [refused](https://stellar.expert/explorer/testnet/tx/d1a8ca6798dbe12a2c88add326d4db9aff5df46b024da4a13af0d1ac2bb2c867) |
-| 61,249,278 XLM after 140,000 more USTRY | **[lent](https://stellar.expert/explorer/testnet/tx/29dd58586671c89de546d580fcb6849d32940c1d298d8e99858c97d2e47c1c5d)** | [refused](https://stellar.expert/explorer/testnet/tx/bc502ecfb0335a8f61bc2ecd13e891bd303e80420a21b013e030f61b16753a1b) |
-| Honest loan: 100,000 USDC | | [lent](https://stellar.expert/explorer/testnet/tx/e35ad778feded22d492887ca3bec7332533c9affff05af334a0fc337705ad7e5) |
-| Lost by the pool | **$10.86M** in test tokens, against $162k of collateral | $0 |
+| Loan | Pool on one oracle [`CATM5L…ITLB`](https://stellar.expert/explorer/testnet/contract/CATM5LL6TTAEX547HGMG4THMVVS5SJJKOK2ZR53CPKXVS2I6Z2PXITLB) | Pool on Guard Oracle [`CBJDY3…AM5X`](https://stellar.expert/explorer/testnet/contract/CBJDY3TEGRA4AASAJGBPGOLWTDR4UAJRCKKLFZMCIWXYHN3L6LC5AM5X) | Pool on one oracle, breaker tripped [`CASOXY…GNAE`](https://stellar.expert/explorer/testnet/contract/CASOXYDPRJGMJTHLIOV2X2A3CRYGHHTFXJ24GYXF4HP725A6OF4SGNAE) |
+|---|---|---|---|
+| Control at the honest price: 1,000,196 USDC against 13,003 USTRY | [refused](https://stellar.expert/explorer/testnet/tx/ab1ca7f62260a7695211e4caf32e4fa2928e0c313ef6399327980a3b24fb6356) | [refused](https://stellar.expert/explorer/testnet/tx/786b677311d40b3f69821706613f5049657a933f2bf3f50f3b62abacf638fad3) | |
+| Same loan once one oracle [reports $106.74](https://stellar.expert/explorer/testnet/tx/dc157cc102fe0365daf9fcaf54995fa56f49f7322de90cf1a393c15a88cfe5f6) | **[lent](https://stellar.expert/explorer/testnet/tx/9c753818d9686f024a4635e644ed4c0bdd50a32617d277606fda55c23baa5f49)** | [refused](https://stellar.expert/explorer/testnet/tx/05c4dc3856f9ccba5885015d7fc4302ee6ae6614b15d5ce687bec82b693c542d) | [refused](https://stellar.expert/explorer/testnet/tx/5f70ebe7b1c1610f96cfc0cd33fce0a3acba2b4906e77bc6c1c15908ce80fa74) |
+| 61,249,278 XLM after 140,000 more USTRY | **[lent](https://stellar.expert/explorer/testnet/tx/ec60c47dddddaf7b9f20c6b676917beb5bb05f9fdc14c2b024dc2674c8cd62f4)** | [refused](https://stellar.expert/explorer/testnet/tx/68ac75ad6334293545da0ccef45b1d51ec653399cc35b937cc2bb06ac81faa99) | [refused](https://stellar.expert/explorer/testnet/tx/94402756137aa9f473df7722326130ebad3fdb83b6ecd5ac37a3ab028f5505a8) |
+| Honest loan: 100,000 USDC | | [lent](https://stellar.expert/explorer/testnet/tx/799f9c61f01de4be8f39af9be906184d679fa5fdd459e2d4fff81c5fc8dcf39e) | [lent](https://stellar.expert/explorer/testnet/tx/1223e0bb6dc9fe78e88172eb184e164fbcaa193afc2464cdd793d505f58221b1) after reset |
+| Lost by the pool | **$10.86M** in test tokens, against $162k of collateral | $0 | $0 |
 
-**See it happen in one transaction:** open [the refused 61M XLM loan](https://stellar.expert/explorer/testnet/tx/bc502ecfb0335a8f61bc2ecd13e891bd303e80420a21b013e030f61b16753a1b) and click the double arrow beside `borrow(…)`. The third oracle answers `1067372830` ($106.74), the USTRY guard answers `10574237` ($1.06) with `used: 2`, and Blend refuses with error 1205. The explorer's status says "Successful" because the attempt was recorded; the pool lent nothing.
+**See it happen in one transaction:** open [the refused 61M XLM loan](https://stellar.expert/explorer/testnet/tx/68ac75ad6334293545da0ccef45b1d51ec653399cc35b937cc2bb06ac81faa99) and click the double arrow beside `borrow(…)`. The third oracle answers `1067372830` ($106.74), the USTRY guard answers `10574237` ($1.06) with `used: 2`, and Blend refuses with error 1205. The explorer's status says "Successful" because the attempt was recorded; the pool lent nothing.
 
 The tokens are worthless test tokens and the oracles are mocks; the replay gives USTRY two honest ones beside the manipulated one. Sources, and which inputs are ours: [docs/YIELDBLOX.md](docs/YIELDBLOX.md).
 
@@ -109,7 +109,7 @@ A Blend pool can never change its oracle, but it can change its admin. [`contrac
 
 While paused, users can still supply, repay and withdraw. The breaker uses Blend's *admin* on-ice status, because the ordinary one can be lifted by anyone through the pool's `update_status`.
 
-Tested against the real Blend v2 pool contract: with the breaker tripped, a pool stuck on the manipulated oracle still believes USTRY is worth $106.74 and refuses both February loans.
+Tested against the real Blend v2 pool contract: with the breaker tripped, a pool stuck on the manipulated oracle still believes USTRY is worth $106.74 and refuses both February loans. On testnet, [a second account with no role in the pool tripped it](https://stellar.expert/explorer/testnet/tx/465822e32be6982c238a150278764250bda77030b1114c197061387798b7a725), both loans were refused, and once the price recovered [the same account reopened the pool](https://stellar.expert/explorer/testnet/tx/fb0c41fe83aae3eae8735efafd4c2a900c8634c81cd3d8c9067b83bc68a5e1ac).
 
 **Its limits:**
 - It is a race. A loan taken before someone calls `trip` goes through ([there is a test for this](contracts/guard-oracle/tests/blend.rs)). It needs somebody watching; Guard Oracle does not.
@@ -217,7 +217,7 @@ See [`contracts/lending-demo`](contracts/lending-demo/src/lib.rs) for a complete
 | Attack scenarios | **Mock oracles** ([`contracts/mock-oracle`](contracts/mock-oracle/src/lib.rs)) that an admin controls, because we do not control the real oracles |
 | Lending demo | Computes a borrow limit and emits an event. **Moves no tokens** |
 | Guard Oracle (SEP-40) | Real, tested, deployed to testnet. The Blend comparison runs in the test suite and on testnet, against pools made from Blend's own unmodified WASM. We deployed those pools ourselves, with mock oracles and test tokens; no third-party pool uses Guard Oracle yet |
-| Pool Breaker | Real, tested against Blend's own pool WASM. **Not deployed to testnet yet**, and no live pool uses it |
+| Pool Breaker | Real, tested, and run on testnet as admin of a pool we deployed ourselves. In that run it was tripped before the attacker borrowed. No third-party pool uses it |
 | RedStone / Chainlink adapters | Written against their published interfaces ([docs/ORACLES.md](docs/ORACLES.md)). If a deployed contract differs, that source reads as `Unavailable`, never as a price |
 | Mainnet | Not deployed |
 

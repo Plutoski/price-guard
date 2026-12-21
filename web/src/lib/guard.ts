@@ -139,13 +139,15 @@ export function utc(unix: Num): string {
   return new Date(toInt(unix) * 1000).toISOString().slice(11, 19) + " UTC";
 }
 
+type ReplayPool = "single-oracle" | "guarded" | "breaker";
+
 /** Output of the "Replay YieldBlox hack on testnet" workflow. */
 interface Replay {
-  steps: { pool: "single-oracle" | "guarded"; step: string; tx: string }[];
+  steps: { pool: ReplayPool; step: string; tx: string }[];
 }
 const replay = "steps" in rawReplay ? (rawReplay as unknown as Replay) : null;
 
 /** Transaction of one replay step, or `undefined` while the replay has not run. */
-export function replayTx(pool: "single-oracle" | "guarded", step: string): string | undefined {
+export function replayTx(pool: ReplayPool, step: string): string | undefined {
   return replay?.steps.find((s) => s.pool === pool && s.step === step)?.tx;
 }
