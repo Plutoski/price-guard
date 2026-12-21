@@ -7,7 +7,7 @@
 ![network](https://img.shields.io/badge/Stellar-testnet-0b1020)
 ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
-- **Live site:** _added after the first Vercel deploy_
+- **Live site:** https://price-guard-theta.vercel.app (the board reads the live guard from testnet in your browser)
 - **Proof on testnet:** see [Testnet proof](#testnet-proof): every scenario links to its transaction
 - **Drop-in for Blend:** [Guard Oracle](#drop-in-for-blend-pools) is a SEP-40 oracle, tested against the real Blend v2 pool contract
 - **Built for:** [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail)
