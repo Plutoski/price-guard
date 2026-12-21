@@ -22,6 +22,7 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      - run: ./demo.sh
       - uses: stellar/stellar-cli@v30.1.0
       - run: stellar contract build
       - name: WASM sizes

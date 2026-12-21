@@ -884,3 +884,89 @@ fn known_limit_a_loan_taken_before_the_trip_goes_through() {
         .unwrap();
     assert!(r.attacker_does(p, BORROW, &r.xlm, XLM_BORROW_2).is_err());
 }
+
+// ---------------------------------------------------------------------------
+// The one-command demo: `./demo.sh`. Every line it prints comes from the contracts' answers.
+// ---------------------------------------------------------------------------
+
+/// One pool facing the hack. `before_loans` runs once the price has been manipulated.
+fn demo_pool(title: &str, r: &Replay, pool: &Address, before_loans: impl Fn()) -> i128 {
+    let id = r.env.register(ReplayAttacker, (&r.attacker,));
+    let bot = ReplayAttackerClient::new(&r.env, &id);
+    let holding = USTRY_SUPPLY_1 + USTRY_SUPPLY_2;
+    TokenClient::new(&r.env, &r.ustry).transfer(&r.attacker, &id, &holding);
+
+    std::println!("\n{title}");
+    r.price(2, &r.ustry, USTRY_HONEST);
+    bot.supply(pool, &r.ustry, &USTRY_SUPPLY_1);
+    let answer = |o: Outcome| match o {
+        Outcome::Lent => std::string::String::from("LENT"),
+        Outcome::Refused(1205) => "refused (1205: collateral too small)".into(),
+        Outcome::Refused(1206) => "refused (1206: borrowing is paused)".into(),
+        Outcome::Refused(code) => std::format!("refused ({code})"),
+    };
+    let loan = |label: &str, token: &Address, amount: i128| {
+        let outcome = bot.borrow(pool, token, &amount);
+        std::println!("  {label:<36} {}", answer(outcome));
+    };
+    loan(
+        "USTRY $1.06    borrow 1,000,196 USDC",
+        &r.usdc,
+        USDC_BORROW_1,
+    );
+    r.price(2, &r.ustry, USTRY_MANIPULATED);
+    before_loans();
+    loan(
+        "USTRY $106.74  borrow 1,000,196 USDC",
+        &r.usdc,
+        USDC_BORROW_1,
+    );
+    bot.supply(pool, &r.ustry, &USTRY_SUPPLY_2);
+    loan("USTRY $106.74  borrow 61,249,278 XLM", &r.xlm, XLM_BORROW_2);
+
+    let held = |t: &Address| TokenClient::new(&r.env, t).balance(&id);
+    let lost = (held(&r.usdc) + held(&r.xlm) * XLM_PRICE / ONE) / ONE;
+    std::println!(
+        "  Lost by the pool: {}",
+        match lost {
+            0 => std::string::String::from("$0"),
+            l => std::format!("${:.2} million", l as f64 / 1e6),
+        }
+    );
+    lost
+}
+
+#[test]
+fn demo() {
+    std::println!(
+        "\nThe YieldBlox hack of 22 February 2026, replayed on Blend's own v2 pool contract."
+    );
+    std::println!(
+        "The attacker owns about $162k of USTRY. One oracle is made to report it at $106.74."
+    );
+
+    let r = Replay::new(0_9000000);
+    let naive = demo_pool("1. Pool on one oracle", &r, &r.naive_pool, || ());
+    let r = Replay::new(0_9000000);
+    let guarded = demo_pool("2. New pool on Guard Oracle", &r, &r.guarded_pool, || ());
+
+    let r = Replay::new(0_9000000);
+    let breaker = with_breaker(&r);
+    let tripped = demo_pool(
+        "3. Existing pool on one oracle, with a Pool Breaker as admin",
+        &r,
+        &r.naive_pool,
+        || {
+            let check = breaker.trip(&r.ustry);
+            let Check::Deviates(bps) = check else {
+                panic!("expected a deviation, got {check:?}")
+            };
+            std::println!(
+                "  anyone calls trip(USTRY)             paused: price is {}x the guarded one",
+                (bps + 10_000) / 10_000
+            );
+        },
+    );
+    std::println!();
+    assert_eq!((naive, guarded, tripped), (10_857_337, 0, 0));
+}

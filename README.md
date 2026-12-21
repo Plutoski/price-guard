@@ -5,14 +5,15 @@
 It is a Soroban contract that reads Reflector, RedStone and Chainlink on Stellar, takes the median, and **refuses** to answer when prices are stale, missing or manipulated.
 
 [![CI](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/contract%20tests-55%20passing-2b5cff)
+![tests](https://img.shields.io/badge/contract%20tests-56%20passing-2b5cff)
 ![network](https://img.shields.io/badge/Stellar-testnet-0b1020)
 ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
+- **Run it:** `./demo.sh` replays that hack against three Blend pools on your own computer. It needs only Rust
 - **Live site:** https://price-guard-theta.vercel.app (the board reads the live guard from testnet in your browser)
 - **Proof on testnet:** see [Testnet proof](#testnet-proof): every scenario links to its transaction
-- **For whoever creates the next Blend pool:** [Guard Oracle](#an-oracle-for-new-blend-pools) is a SEP-40 oracle, tested against the real Blend v2 pool contract
 - **For Blend pools that already exist:** [Pool Breaker](#a-breaker-for-pools-that-already-exist) lets anyone pause borrowing when the pool's price disagrees with a Price Guard
+- **For whoever creates the next Blend pool:** [Guard Oracle](#an-oracle-for-new-blend-pools) is a SEP-40 oracle, tested against the real Blend v2 pool contract
 - **Built for:** [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail)
 
 > **Status:** testnet only. The live guard reads real oracle feeds; the attack scenarios use mock oracles, because we do not control the real ones. The lending demo computes limits and moves no tokens. Details in [What is real](#what-is-real-and-what-is-not).
@@ -25,7 +26,15 @@ On 22 February 2026 an attacker manipulated the thin USTRY/USDC market on Stella
 
 That comparison is what Price Guard does. With an independent second source, a price that far out is refused. Without one, the guard cannot be set up at all, because it requires at least two.
 
-Doing this by hand is real work. Stellar now has three oracle families (Reflector, RedStone, and Chainlink since October 2026), each with a different interface, decimal scale and timestamp unit.
+Doing this by hand is real work. Reflector, RedStone and Chainlink each have a different interface, decimal scale and timestamp unit. (Pyth is also on Stellar; Price Guard has no adapter for it yet.)
+
+Stellar's own [DeFi security standards](https://stellar.org/blog/ecosystem/stellar-defi-security-standards-and-best-practices) recommend multi-source prices, deviation guards and circuit breakers that pause sensitive functions. This repository has all three:
+
+| You are | Use | What it does |
+|---|---|---|
+| running a Blend pool that already exists | [Pool Breaker](#a-breaker-for-pools-that-already-exist) | anyone can pause borrowing when your pool's price goes wrong |
+| about to create a Blend pool | [Guard Oracle](#an-oracle-for-new-blend-pools) | your pool only ever sees prices that independent oracles agree on |
+| writing your own contract | [Price Guard](#use-it-from-your-contract) | one call returns an agreed price or a typed refusal |
 
 ## What Price Guard does
 
@@ -66,6 +75,27 @@ Testnet addresses and where each interface comes from: [`docs/ORACLES.md`](docs/
 | Every feed has its own `max_age` | a slow feed's long limit hides a fast feed that stopped |
 | `freeze()`, and an event on every change | an admin key quietly swaps the oracles |
 
+## A breaker for pools that already exist
+
+A Blend pool can never change its oracle, but it can change its admin. [`contracts/pool-breaker`](contracts/pool-breaker/src/lib.rs) is a contract to hand that role to:
+
+| Call | Who | What it does |
+|---|---|---|
+| `trip(asset)` | anyone | pauses borrowing if the price the pool is using is too far from a Price Guard's, or if the guard's own sources disagree |
+| `reset()` | anyone | lifts the pause once every watched price agrees and a cooldown has passed; Blend's own backstop rules then decide the status |
+| `release(new_admin)` | owner | hands the admin role back. This is the owner's only power |
+
+While paused, users can still supply, repay and withdraw. The breaker uses Blend's *admin* on-ice status, because the ordinary one can be lifted by anyone through the pool's `update_status`.
+
+Blend v2.1 pools run [the same pool code with a new backstop](https://github.com/blend-capital/blend-ui/pull/238), so the breaker fits both.
+
+Tested against the real Blend v2 pool contract: with the breaker tripped, a pool stuck on the manipulated oracle still believes USTRY is worth $106.74 and refuses both February loans. On testnet, [a second account with no role in the pool tripped it](https://stellar.expert/explorer/testnet/tx/465822e32be6982c238a150278764250bda77030b1114c197061387798b7a725), both loans were refused, and once the price recovered [the same account reopened the pool](https://stellar.expert/explorer/testnet/tx/fb0c41fe83aae3eae8735efafd4c2a900c8634c81cd3d8c9067b83bc68a5e1ac).
+
+**Its limits:**
+- It is a race. A loan taken before someone calls `trip` goes through ([there is a test for this](contracts/guard-oracle/tests/blend.rs)). It needs somebody watching; Guard Oracle does not.
+- Whoever can move the pool's price can also cause a pause. That stops new borrowing for a while, but takes no money.
+- While the breaker is admin, the owner cannot add or change reserves without taking the role back first.
+
 ## An oracle for new Blend pools
 
 A Blend pool takes **one oracle address** and calls SEP-40 `lastprice(Asset::Stellar(token))` and `decimals()`. [`contracts/guard-oracle`](contracts/guard-oracle/src/lib.rs) is that oracle: each asset is priced by its own Price Guard, and when a guard refuses, `lastprice` returns `None`, so the pool stops instead of lending on a bad price. Blend [fixes a pool's oracle when the pool is created](https://docs.blend.capital/pool-creators/selecting-an-oracle), so this is for **new pools**. Existing pools can use [Pool Breaker](#a-breaker-for-pools-that-already-exist). Blend's docs also recommend combining several price sources.
@@ -96,25 +126,6 @@ The tokens are worthless test tokens and the oracles are mocks; the replay gives
 | Every feed 2 hours old | **keeps lending** | stops lending |
 
 Run it: `cargo test -p guard-oracle --test blend`. It runs in CI on every push.
-
-## A breaker for pools that already exist
-
-A Blend pool can never change its oracle, but it can change its admin. [`contracts/pool-breaker`](contracts/pool-breaker/src/lib.rs) is a contract to hand that role to:
-
-| Call | Who | What it does |
-|---|---|---|
-| `trip(asset)` | anyone | pauses borrowing if the price the pool is using is too far from a Price Guard's, or if the guard's own sources disagree |
-| `reset()` | anyone | lifts the pause once every watched price agrees and a cooldown has passed; Blend's own backstop rules then decide the status |
-| `release(new_admin)` | owner | hands the admin role back. This is the owner's only power |
-
-While paused, users can still supply, repay and withdraw. The breaker uses Blend's *admin* on-ice status, because the ordinary one can be lifted by anyone through the pool's `update_status`.
-
-Tested against the real Blend v2 pool contract: with the breaker tripped, a pool stuck on the manipulated oracle still believes USTRY is worth $106.74 and refuses both February loans. On testnet, [a second account with no role in the pool tripped it](https://stellar.expert/explorer/testnet/tx/465822e32be6982c238a150278764250bda77030b1114c197061387798b7a725), both loans were refused, and once the price recovered [the same account reopened the pool](https://stellar.expert/explorer/testnet/tx/fb0c41fe83aae3eae8735efafd4c2a900c8634c81cd3d8c9067b83bc68a5e1ac).
-
-**Its limits:**
-- It is a race. A loan taken before someone calls `trip` goes through ([there is a test for this](contracts/guard-oracle/tests/blend.rs)). It needs somebody watching; Guard Oracle does not.
-- Whoever can move the pool's price can also cause a pause. That stops new borrowing for a while, but takes no money.
-- While the breaker is admin, the owner cannot add or change reserves without taking the role back first.
 
 ## Testnet proof
 
@@ -150,7 +161,10 @@ stellar contract invoke --network testnet --source <any-funded-key> \
 Requirements: Rust (stable) with the `wasm32v1-none` target, Node 22, and the Stellar CLI v23 or newer.
 
 ```bash
-# contracts: 55 tests, including the Blend pool tests (CI also runs cargo fmt --check and clippy)
+# the demo: the February hack against three Blend pools, printed step by step (Rust only)
+./demo.sh
+
+# contracts: 56 tests, including the Blend pool tests (CI also runs cargo fmt --check and clippy)
 cargo test
 
 # build the WASM
@@ -170,7 +184,7 @@ No environment variables or secrets are needed. The deploy script generates its 
 
 ## Tests
 
-`cargo test` runs 55 tests across the workspace. Highlights:
+`cargo test` runs 56 tests across the workspace. Highlights:
 
 | Test | Shows |
 |---|---|
@@ -239,6 +253,7 @@ contracts/
   pool-breaker/    circuit breaker for existing Blend pools: anyone can trip or reset it
   replay-attacker/ borrower for the testnet hack replay: records Lent or Refused on chain
   guard-oracle/    SEP-40 oracle over Price Guard (for new Blend pools); tests/blend.rs
+demo.sh            the one-command demo
 scripts/deploy-testnet.sh   deploy + freeze + scenarios + self-check
 web/               Next.js site with the live oracle board
 docs/              the YieldBlox replay, oracle sources
