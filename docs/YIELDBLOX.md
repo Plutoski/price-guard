@@ -17,6 +17,15 @@ cargo test -p guard-oracle --test blend february_2026
 
 Before the price is manipulated, the single-oracle pool refuses the first loan too. The price is the only thing that changes.
 
+## On testnet
+
+[`scripts/replay-yieldblox.sh`](../scripts/replay-yieldblox.sh) sends the same steps to Stellar testnet:
+
+- It deploys Blend v2 from the same unmodified files. The pool, factory, backstop and emitter files have the hashes Blend lists for its [own testnet deployment](https://github.com/blend-capital/blend-utils/blob/main/testnet.contracts.json).
+- A refused call normally never becomes a transaction. The borrower is therefore a small contract, [`replay-attacker`](../contracts/replay-attacker/src/lib.rs), that publishes each answer as an event: `Lent`, or `Refused` with Blend's error code. Code 1205 means the collateral does not support the loan.
+- The tokens are worthless test tokens (`TUSDC`, `TXLM`, `TUSTRY`, `TBLND`) and the three oracles are mocks.
+- The script fails unless every step has the outcome in the table above.
+
 ## Where the numbers come from
 
 - **Supplies:** read from the two mainnet transactions above.

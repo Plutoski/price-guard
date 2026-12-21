@@ -7,7 +7,7 @@
 # Usage:  ./scripts/deploy-testnet.sh
 set -euo pipefail
 
-NETWORK="testnet"
+NETWORK="${STELLAR_NETWORK_NAME:-testnet}"
 KEY="${DEPLOYER_KEY_NAME:-price-guard-deployer}"
 WASM_DIR="target/wasm32v1-none/release"
 OUT="deployments/testnet.json"
@@ -20,45 +20,11 @@ REDSTONE_BTC="CA4ANRUJLWRNEY6JT46LP2O7YM2R7HJWYWWIQUPW3WQEYXTV7GHIPC3L"    # Red
 CHAINLINK_PROXY="CBUF6IADAWPWIDWRTHJNINKXHG2UTIQ6TU2F2HRAXWAI7OT3KJPKK6O4" # Chainlink Data Feeds proxy
 CHAINLINK_BTC_ID="01a0b4d920000332000000000000000000000000000000000000000000000000"
 
-log() { printf '\n\033[1;36m▶ %s\033[0m\n' "$*"; }
-
-# Helpers store results in globals (never call them inside $(...): a subshell would
-# lose LAST_TX). RUN_OUT = stdout of the last command, LAST_TX = last tx hash it logged.
-RUN_OUT=""
-LAST_TX=""
-run() { # run <log-name> <command...>
-  local name="$1"; shift
-  local logfile="$LOG_DIR/$name"
-  if ! "$@" >"$logfile.out" 2>"$logfile.err"; then
-    echo "✖ $name failed:" >&2
-    cat "$logfile.err" >&2
-    exit 1
-  fi
-  RUN_OUT="$(cat "$logfile.out")"
-  # Prefer lines the CLI labels as a transaction; fall back to any 64-hex string.
-  LAST_TX="$(grep -iE 'transaction|signing' "$logfile.err" | grep -oE '\b[0-9a-f]{64}\b' | tail -1 || true)"
-  [ -n "$LAST_TX" ] || LAST_TX="$(grep -oE '\b[0-9a-f]{64}\b' "$logfile.err" | tail -1 || true)"
-}
-
-invoke() { # invoke <log-name> <contract-id> -- <fn> [args...]
-  local name="$1" id="$2"; shift 2
-  run "$name" stellar contract invoke --id "$id" --source "$KEY" --network "$NETWORK" "$@"
-}
-
-DEPLOYED=""
-deploy() { # deploy <log-name> <wasm> [-- constructor args...]   -> DEPLOYED, LAST_TX
-  local name="$1" wasm="$2"; shift 2
-  run "$name" stellar contract deploy --wasm "$WASM_DIR/$wasm" --source "$KEY" --network "$NETWORK" "$@"
-  DEPLOYED="$(tail -1 <<<"$RUN_OUT")"
-  echo "$name: $DEPLOYED (tx $LAST_TX)"
-}
+# shellcheck source=scripts/lib.sh
+source "$(dirname "$0")/lib.sh"
 
 # ---------------------------------------------------------------- account
-log "Creating and funding testnet account '$KEY'"
-stellar keys generate "$KEY" --network "$NETWORK" --fund --overwrite >/dev/null 2>&1 || \
-  stellar keys fund "$KEY" --network "$NETWORK"
-ADMIN="$(stellar keys address "$KEY")"
-echo "admin: $ADMIN"
+fund_account
 
 BTC='{"Other":"BTC"}'
 
@@ -70,13 +36,13 @@ LIVE_CONFIG=$(jq -nc \
                {source: {RedStoneFeed: $rs}, max_age: 7200},
                {source: {Chainlink: [$cl, $id]}, max_age: 7200} ],
     max_future_drift: 120, max_deviation_bps: 200, min_sources: 2, decimals: 14 }')
-deploy live_guard price_guard.wasm -- --admin "$ADMIN" --config "$LIVE_CONFIG"
+deploy live_guard "$WASM_DIR/price_guard.wasm" -- --admin "$ADMIN" --config "$LIVE_CONFIG"
 LIVE_GUARD="$DEPLOYED"; LIVE_GUARD_TX="$LAST_TX"
-deploy live_demo lending_demo.wasm -- --guard "$LIVE_GUARD" --ltv_bps 5000
+deploy live_demo "$WASM_DIR/lending_demo.wasm" -- --guard "$LIVE_GUARD" --ltv_bps 5000
 LIVE_DEMO="$DEPLOYED"; LIVE_DEMO_TX="$LAST_TX"
 
 log "Deploying LIVE Guard Oracle (SEP-40 drop-in, BTC -> live guard)"
-deploy live_oracle guard_oracle.wasm -- --admin "$ADMIN" --decimals 7 --base '{"Other":"USD"}'
+deploy live_oracle "$WASM_DIR/guard_oracle.wasm" -- --admin "$ADMIN" --decimals 7 --base '{"Other":"USD"}'
 LIVE_ORACLE="$DEPLOYED"; LIVE_ORACLE_TX="$LAST_TX"
 invoke live_oracle_map "$LIVE_ORACLE" -- set_feed --asset "$BTC" --guard "$LIVE_GUARD"
 LIVE_ORACLE_MAP_TX="$LAST_TX"
@@ -108,15 +74,15 @@ echo "$LIVE_QUOTE (tx $LIVE_QUOTE_TX)"
 
 # ---------------------------------------------------------------- demo guard (mock oracles)
 log "Deploying 3 mock oracles + DEMO guard + lending demo"
-deploy mock1 mock_oracle.wasm -- --admin "$ADMIN" --decimals 14; M1="$DEPLOYED"
-deploy mock2 mock_oracle.wasm -- --admin "$ADMIN" --decimals 14; M2="$DEPLOYED"
-deploy mock3 mock_oracle.wasm -- --admin "$ADMIN" --decimals 14; M3="$DEPLOYED"
+deploy mock1 "$WASM_DIR/mock_oracle.wasm" -- --admin "$ADMIN" --decimals 14; M1="$DEPLOYED"
+deploy mock2 "$WASM_DIR/mock_oracle.wasm" -- --admin "$ADMIN" --decimals 14; M2="$DEPLOYED"
+deploy mock3 "$WASM_DIR/mock_oracle.wasm" -- --admin "$ADMIN" --decimals 14; M3="$DEPLOYED"
 DEMO_CONFIG=$(jq -nc --arg a "$M1" --arg b "$M2" --arg c "$M3" '
   { sources: [ $a, $b, $c | {source: {Sep40: [., {Other: "BTC"}]}, max_age: 600} ],
     max_future_drift: 60, max_deviation_bps: 200, min_sources: 2, decimals: 14 }')
-deploy demo_guard price_guard.wasm -- --admin "$ADMIN" --config "$DEMO_CONFIG"; DEMO_GUARD="$DEPLOYED"
-deploy demo_lending lending_demo.wasm -- --guard "$DEMO_GUARD" --ltv_bps 5000; DEMO_LENDING="$DEPLOYED"
-deploy demo_oracle guard_oracle.wasm -- --admin "$ADMIN" --decimals 7 --base '{"Other":"USD"}'; DEMO_ORACLE="$DEPLOYED"
+deploy demo_guard "$WASM_DIR/price_guard.wasm" -- --admin "$ADMIN" --config "$DEMO_CONFIG"; DEMO_GUARD="$DEPLOYED"
+deploy demo_lending "$WASM_DIR/lending_demo.wasm" -- --guard "$DEMO_GUARD" --ltv_bps 5000; DEMO_LENDING="$DEPLOYED"
+deploy demo_oracle "$WASM_DIR/guard_oracle.wasm" -- --admin "$ADMIN" --decimals 7 --base '{"Other":"USD"}'; DEMO_ORACLE="$DEPLOYED"
 invoke demo_oracle_map "$DEMO_ORACLE" -- set_feed --asset "$BTC" --guard "$DEMO_GUARD"
 
 E14="00000000000000"

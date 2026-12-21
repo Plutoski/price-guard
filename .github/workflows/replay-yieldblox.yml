@@ -1,0 +1,42 @@
+name: Replay YieldBlox hack on testnet
+
+# Manual: Actions tab -> "Replay YieldBlox hack on testnet" -> "Run workflow".
+# Creates two real Blend v2 pools on Stellar testnet with a fresh throwaway key and sends the
+# February 2026 hack's loans to both. Does not touch the live guard. Never pushes commits.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p guard-oracle --test blend
+      - uses: stellar/stellar-cli@v30.1.0
+      - run: stellar contract build
+      - name: Replay the hack
+        run: ./scripts/replay-yieldblox.sh
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f deployments/yieldblox-replay.json ]; then
+            {
+              echo "| Pool | Step | Outcome | Transaction |"
+              echo "|---|---|---|---|"
+              jq -r '.steps[] | "| \(.pool) | \(.step) | \(.outcome | tojson) | [`\(.tx[0:12])…`](https://stellar.expert/explorer/testnet/tx/\(.tx)) |"' \
+                deployments/yieldblox-replay.json
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yieldblox-replay
+          path: deployments/

@@ -20,10 +20,11 @@ extern crate std;
 use guard_oracle::{Asset, GuardOracle, GuardOracleClient};
 use mock_oracle::{Asset as MockAsset, MockOracle, MockOracleClient};
 use price_guard::{Asset as GuardAsset, Config, Feed, PriceGuard, Source};
+use replay_attacker::{Outcome, ReplayAttacker, ReplayAttackerClient};
 use soroban_sdk::{
-    testutils::{Address as _, BytesN as _, Ledger},
+    testutils::{Address as _, BytesN as _, Ledger, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
-    vec, Address, BytesN, Env, String, Symbol, Vec,
+    vec, Address, BytesN, Env, IntoVal, String, Symbol, Vec,
 };
 
 // Generated from Blend's own interface, whose functions take up to 9 arguments.
@@ -645,4 +646,47 @@ fn february_2026_guarded_result_does_not_depend_on_risk_factors() {
         assert!(r.attacker_does(p, BORROW, &r.usdc, USDC_BORROW_1).is_err());
         assert!(r.attacker_does(p, BORROW, &r.xlm, XLM_BORROW_2).is_err());
     }
+}
+
+/// The testnet replay borrows through a contract, so that refusals are recorded on chain.
+/// Same steps, same outcomes, and the refusal is Blend's own "unhealthy position" error.
+#[test]
+fn replay_attacker_records_what_each_pool_decided() {
+    const INVALID_HF: u32 = 1205;
+    let r = Replay::new(0_9000000);
+    let id = r.env.register(ReplayAttacker, (&r.attacker,));
+    let bot = ReplayAttackerClient::new(&r.env, &id);
+    TokenClient::new(&r.env, &r.ustry).transfer(&r.attacker, &id, &r.balance(&r.ustry));
+
+    // Sign for `supply` alone: the contract itself must authorise the pool to take its tokens.
+    bot.mock_auths(&[MockAuth {
+        address: &r.attacker,
+        invoke: &MockAuthInvoke {
+            contract: &id,
+            fn_name: "supply",
+            args: (&r.naive_pool, &r.ustry, USTRY_SUPPLY_1).into_val(&r.env),
+            sub_invokes: &[],
+        },
+    }])
+    .supply(&r.naive_pool, &r.ustry, &USTRY_SUPPLY_1);
+    r.env.mock_all_auths();
+    assert_eq!(
+        bot.borrow(&r.naive_pool, &r.usdc, &USDC_BORROW_1),
+        Outcome::Refused(INVALID_HF),
+        "honest price: refused"
+    );
+
+    r.price(2, &r.ustry, USTRY_MANIPULATED);
+    bot.supply(&r.guarded_pool, &r.ustry, &USTRY_SUPPLY_1);
+    for (pool, expected) in [
+        (&r.naive_pool, Outcome::Lent),
+        (&r.guarded_pool, Outcome::Refused(INVALID_HF)),
+    ] {
+        assert_eq!(bot.borrow(pool, &r.usdc, &USDC_BORROW_1), expected);
+        bot.supply(pool, &r.ustry, &USTRY_SUPPLY_2);
+        assert_eq!(bot.borrow(pool, &r.xlm, &XLM_BORROW_2), expected);
+    }
+    let held = |t: &Address| TokenClient::new(&r.env, t).balance(&id);
+    assert_eq!(held(&r.usdc), USDC_BORROW_1);
+    assert_eq!(held(&r.xlm), XLM_BORROW_2);
 }

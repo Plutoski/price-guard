@@ -840,6 +840,7 @@ version = "0.1.0"
 dependencies = [
  "mock-oracle",
  "price-guard",
+ "replay-attacker",
  "soroban-sdk",
 ]
 
@@ -1445,6 +1446,13 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "replay-attacker"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
 ]
 
 [[package]]

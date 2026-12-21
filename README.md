@@ -5,7 +5,7 @@
 It is a Soroban contract that reads Reflector, RedStone and Chainlink on Stellar, takes the median, and **refuses** to answer when prices are stale, missing or manipulated.
 
 [![CI](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/contract%20tests-47%20passing-2b5cff)
+![tests](https://img.shields.io/badge/contract%20tests-48%20passing-2b5cff)
 ![network](https://img.shields.io/badge/Stellar-testnet-0b1020)
 ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
@@ -126,7 +126,7 @@ stellar contract invoke --network testnet --source <any-funded-key> \
 Requirements: Rust (stable) with the `wasm32v1-none` target, Node 22, and the Stellar CLI v23 or newer.
 
 ```bash
-# contracts: 47 tests, including the Blend pool tests (CI also runs cargo fmt --check and clippy)
+# contracts: 48 tests, including the Blend pool tests (CI also runs cargo fmt --check and clippy)
 cargo test
 
 # build the WASM
@@ -134,6 +134,9 @@ stellar contract build
 
 # deploy everything to testnet and run the 4 scenarios (creates a throwaway funded key)
 ./scripts/deploy-testnet.sh          # writes deployments/testnet.json
+
+# replay the YieldBlox hack on testnet against two real Blend pools
+./scripts/replay-yieldblox.sh        # writes deployments/yieldblox-replay.json
 
 # website (reads deployments/testnet.json if present)
 cd web && npm ci && npm run dev      # http://localhost:3000
@@ -143,7 +146,7 @@ No environment variables or secrets are needed. The deploy script generates its 
 
 ## Tests
 
-`cargo test` runs 47 tests across the four contracts. Highlights:
+`cargo test` runs 48 tests across the workspace. Highlights:
 
 | Test | Shows |
 |---|---|
@@ -205,6 +208,7 @@ contracts/
   price-guard/     the guard: src/lib.rs (algorithm), src/sources.rs (oracle adapters), src/test.rs
   mock-oracle/     admin-controlled SEP-40 oracle for the attack demo
   lending-demo/    borrow-limit consumer that only trusts the guard
+  replay-attacker/ borrower for the testnet hack replay: records Lent or Refused on chain
   guard-oracle/    SEP-40 oracle over Price Guard (for new Blend pools); tests/blend.rs
 scripts/deploy-testnet.sh   deploy + freeze + scenarios + self-check
 web/               Next.js site with the live oracle board

@@ -1,0 +1,15 @@
+[package]
+name = "replay-attacker"
+description = "Borrower used in the testnet hack replay: tries a Blend loan and records on chain whether it was lent or refused."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
