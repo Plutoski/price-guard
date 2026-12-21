@@ -1,0 +1,55 @@
+name: Deploy to testnet
+
+# Manual: Actions tab -> "Deploy to testnet" -> "Run workflow".
+# Builds the contracts, deploys them to Stellar testnet with a fresh throwaway key,
+# runs the four attack scenarios and publishes deployments/testnet.json as:
+#   1. a downloadable artifact named "testnet-deployment"
+#   2. a summary on the run page
+# It never pushes commits, so no bot shows up as a repository contributor.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+      - uses: stellar/stellar-cli@v30.1.0
+      - run: stellar contract build
+      - name: Deploy + run scenarios
+        run: ./scripts/deploy-testnet.sh
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f deployments/testnet.json ]; then
+            {
+              echo "## Testnet deployment"
+              echo
+              echo "| What | Contract / tx |"
+              echo "|---|---|"
+              jq -r '
+                "| Live guard | [`\(.live.guard)`](https://stellar.expert/explorer/testnet/contract/\(.live.guard)) |",
+                "| Live lending demo | [`\(.live.lending_demo)`](https://stellar.expert/explorer/testnet/contract/\(.live.lending_demo)) |",
+                "| Demo guard (mock oracles) | [`\(.demo.guard)`](https://stellar.expert/explorer/testnet/contract/\(.demo.guard)) |",
+                (.demo.scenarios[] | "| Scenario: \(.title) | [`\(.quote_tx[0:12])…`](https://stellar.expert/explorer/testnet/tx/\(.quote_tx)) |")
+              ' deployments/testnet.json
+              echo
+              echo "Live report at deploy time:"
+              echo '```json'
+              jq '.live.report_at_deploy' deployments/testnet.json
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: testnet-deployment
+          path: deployments/
