@@ -59,6 +59,9 @@ a.board__id:hover { color: var(--color-accent); }
 .board__table td.num { text-align: right; font-weight: 800; color: var(--color-accent-2); white-space: nowrap; }
 .board__table td.num[data-empty="true"] { font-weight: 400; color: oklch(from var(--color-paper) l c h / 0.6); }
 .board__table thead th.num { text-align: right; }
+@media (max-width: 1180px) {
+  .board__table th + th, .board__table th + td, .board__table td + td { padding-left: 0; }
+}
 .state { display: inline-block; font-size: var(--text-sm); font-weight: 500; }
 tr[data-state="stale"] .state, tr[data-state="outlier"] .state, tr[data-state="future-time"] .state, tr[data-state="invalid-price"] .state { background: var(--color-accent-2); color: var(--color-ink); padding: var(--space-3xs) var(--space-xs); }
 tr[data-state="unavailable"] .state { color: oklch(from var(--color-paper) l c h / 0.6); }

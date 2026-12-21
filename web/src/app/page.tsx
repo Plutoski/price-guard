@@ -81,31 +81,36 @@ export default function Home() {
           <div className="blend__text">
             <h2 id="blend-title">One bad price cost $10M.</h2>
             <p className="lead">
-              In February a manipulated price <a href={INCIDENT_URL}>drained a Blend pool</a> on Stellar. We attacked
-              two real Blend v2 pool contracts with a pumped price.
+              In February a manipulated price <a href={INCIDENT_URL}>drained a Blend pool</a> on Stellar. We replayed
+              its loans on two real Blend v2 pool contracts.
             </p>
-            <a className="btn" href={`${REPO_URL}/blob/main/contracts/guard-oracle/tests/blend.rs`}>
-              Read the test
+            <a className="btn" href={`${REPO_URL}/blob/main/docs/YIELDBLOX.md`}>
+              Read the replay
             </a>
           </div>
           <table className="versus">
             <thead>
               <tr>
-                <th scope="col">Attack on 1 BTC of collateral</th>
+                <th scope="col">USTRY reported at $106.74, not $1.06</th>
                 <th scope="col">One oracle</th>
                 <th scope="col">Guard Oracle</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <th scope="row">One feed pumped 10x</th>
-                <td data-bad="true">Lends $300,000</td>
-                <td>Refuses; $50,000 still works</td>
+                <th scope="row">Borrow 1,000,196 USDC</th>
+                <td data-bad="true">Lent</td>
+                <td>Refused</td>
               </tr>
               <tr>
-                <th scope="row">Feeds two hours old</th>
-                <td data-bad="true">Keeps lending</td>
-                <td>Stops lending</td>
+                <th scope="row">Borrow 61,249,278 XLM</th>
+                <td data-bad="true">Lent</td>
+                <td>Refused</td>
+              </tr>
+              <tr>
+                <th scope="row">Lost by the pool</th>
+                <td data-bad="true">$10.86M</td>
+                <td>$0</td>
               </tr>
             </tbody>
           </table>
@@ -248,7 +253,7 @@ export default function Home() {
             </li>
             <li className="truth__cell">
               <h3>Blend result</h3>
-              <p>Unmodified Blend v2 pool contract, run in our test suite.</p>
+              <p>Unmodified Blend v2 pool contract, run in our test suite. The two honest oracles are ours.</p>
             </li>
             <li className="truth__cell">
               <h3>Mainnet</h3>

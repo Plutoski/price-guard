@@ -9,6 +9,8 @@
 //! One oracle is pumped 10x. The naive pool lets the attacker borrow against the fake
 //! price; the guarded pool does not. When the feeds go stale, the guarded pool stops
 //! lending entirely.
+//!
+//! `february_2026_*` replays the YieldBlox hack with its on-chain amounts and prices.
 
 // Blend writes 7-decimal fixed-point numbers as 0_7500000 (= 0.75); keep its notation.
 #![allow(clippy::zero_prefixed_literal)]
@@ -149,6 +151,7 @@ fn new_pool(
     backstop: &Address,
     oracle: &Address,
     assets: &[&Address],
+    reserve: &pool::ReserveConfig,
 ) -> Address {
     let id = pool_factory::Client::new(env, factory).deploy(
         w_admin,
@@ -161,7 +164,7 @@ fn new_pool(
     );
     let p = pool::Client::new(env, &id);
     for a in assets {
-        p.queue_set_reserve(a, &reserve_config());
+        p.queue_set_reserve(a, reserve);
         p.set_reserve(a);
     }
     backstop::Client::new(env, backstop).deposit(w_admin, &id, &(50_000 * ONE));
@@ -225,7 +228,15 @@ fn world() -> World {
 
     env.cost_estimate().budget().reset_unlimited();
     // Naive pool trusts mock #3 alone. Guarded pool trusts Guard Oracle.
-    let naive_pool = new_pool(&env, &admin, &factory, &backstop, &mocks[2], &[&usdc, &btc]);
+    let naive_pool = new_pool(
+        &env,
+        &admin,
+        &factory,
+        &backstop,
+        &mocks[2],
+        &[&usdc, &btc],
+        &reserve_config(),
+    );
     let guarded_pool = new_pool(
         &env,
         &admin,
@@ -233,6 +244,7 @@ fn world() -> World {
         &backstop,
         &guarded_oracle,
         &[&usdc, &btc],
+        &reserve_config(),
     );
 
     let attacker = Address::generate(&env);
@@ -400,4 +412,237 @@ fn stale_oracles_stop_the_guarded_pool() {
         submit(&w, &w.naive_pool, &w.attacker, BORROW, &w.usdc, HONEST_LOAN).is_ok(),
         "the pool alone does not notice that its oracle stopped updating"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Replay of the YieldBlox hack, 22 February 2026.
+//
+// Pool:     CCCCIQSDILITHMM7PBSLVDT5MISSY7R26MNZXCX4H7J5JQ5FPIYOGYFS (mainnet)
+// Supply 1: tx b810ba4a8d7547bb024f17b58c32cc644533176206d0f8178d4ba0a545cb7597
+// Borrow 1: tx ae721cacee382bdecac8d2c47286ecd42cb4711f658bb2aec7cba60dc64a31ff
+// Supply 2: tx 81f304ae627ba294df0f9c0708a58a2fe770b39d65f8cd0efe1d7d6d6cc885a6
+// Borrow 2: tx 3e81a3f7b6e17cc22d0a1f33e9dcf90e5664b125b9e61f108b8d2f082f2d4657
+//
+// Amounts are the raw 7-decimal values from those transactions. Prices are what the pool's
+// oracle returned, also at 7 decimals. Sources are listed in docs/YIELDBLOX.md.
+//
+// Ours, not from the chain: the 0.90 risk factors (the real ones are not published), the pool
+// liquidity, and the two honest oracles beside the manipulated one.
+// ---------------------------------------------------------------------------
+const USTRY_SUPPLY_1: i128 = 130_032_374_199; //        13,003.2374199 USTRY
+const USDC_BORROW_1: i128 = 10_001_967_040_837; //   1,000,196.7040837 USDC
+const USTRY_SUPPLY_2: i128 = 1_400_000_000_000; //     140,000 USTRY
+const XLM_BORROW_2: i128 = 612_492_783_064_502; // 61,249,278.3064502 XLM
+const USTRY_HONEST: i128 = 10_574_237; //       $1.0574237
+const USTRY_MANIPULATED: i128 = 1_067_372_830; // $106.7372830
+const XLM_PRICE: i128 = 1_609_348; //           $0.1609348
+
+struct Replay {
+    env: Env,
+    mocks: std::vec::Vec<Address>,
+    usdc: Address,
+    xlm: Address,
+    ustry: Address,
+    naive_pool: Address,
+    guarded_pool: Address,
+    attacker: Address,
+}
+
+impl Replay {
+    fn new(factor: u32) -> Self {
+        let env = Env::default();
+        env.mock_all_auths();
+        env.ledger().with_mut(|l| {
+            l.timestamp = NOW;
+            l.sequence_number = 100;
+            l.max_entry_ttl = 3_110_400;
+        });
+        let admin = Address::generate(&env);
+        let token = || {
+            env.register_stellar_asset_contract_v2(admin.clone())
+                .address()
+        };
+        let (blnd, usdc, xlm, ustry) = (token(), token(), token(), token());
+        let (backstop, factory) = deploy_blend(&env, &admin, &blnd, &usdc);
+        env.cost_estimate().budget().reset_unlimited();
+
+        let mocks: std::vec::Vec<Address> = (0..3)
+            .map(|_| env.register(MockOracle, (&admin, 7u32)))
+            .collect();
+        let guarded_oracle = env.register(
+            GuardOracle,
+            (&admin, 7u32, Asset::Other(Symbol::new(&env, "USD"))),
+        );
+        for t in [&usdc, &xlm, &ustry] {
+            let mut sources = Vec::new(&env);
+            for m in &mocks {
+                sources.push_back(Feed {
+                    source: Source::Sep40(m.clone(), GuardAsset::Stellar(t.clone())),
+                    max_age: 600,
+                });
+            }
+            let config = Config {
+                sources,
+                max_future_drift: 60,
+                max_deviation_bps: 200,
+                min_sources: 2,
+                decimals: 7,
+            };
+            GuardOracleClient::new(&env, &guarded_oracle).set_feed(
+                &Asset::Stellar(t.clone()),
+                &env.register(PriceGuard, (&admin, config)),
+            );
+        }
+
+        let reserve = pool::ReserveConfig {
+            c_factor: factor,
+            l_factor: factor,
+            supply_cap: 1_000_000_000 * ONE,
+            ..reserve_config()
+        };
+        let assets = [&usdc, &xlm, &ustry];
+        let deploy = |oracle: &Address| {
+            new_pool(&env, &admin, &factory, &backstop, oracle, &assets, &reserve)
+        };
+        let naive_pool = deploy(&mocks[2]); // trusts the oracle that will be manipulated
+        let guarded_pool = deploy(&guarded_oracle);
+
+        let attacker = Address::generate(&env);
+        let r = Replay {
+            env,
+            mocks,
+            usdc,
+            xlm,
+            ustry,
+            naive_pool,
+            guarded_pool,
+            attacker,
+        };
+        for i in 0..3 {
+            r.price(i, &r.usdc, ONE);
+            r.price(i, &r.xlm, XLM_PRICE);
+            r.price(i, &r.ustry, USTRY_HONEST);
+        }
+
+        // Lenders fill both pools; the attacker holds the USTRY used in the hack, once per pool.
+        let lender = Address::generate(&r.env);
+        for (t, amount) in [(&r.usdc, 1_500_000 * ONE), (&r.xlm, 110_000_000 * ONE)] {
+            StellarAssetClient::new(&r.env, t).mint(&lender, &(2 * amount));
+            for p in [&r.naive_pool, &r.guarded_pool] {
+                r.submit(p, &lender, SUPPLY, t, amount).unwrap();
+            }
+        }
+        StellarAssetClient::new(&r.env, &r.ustry)
+            .mint(&r.attacker, &(2 * (USTRY_SUPPLY_1 + USTRY_SUPPLY_2)));
+        r
+    }
+
+    fn price(&self, i: usize, token: &Address, raw: i128) {
+        MockOracleClient::new(&self.env, &self.mocks[i]).set_price(
+            &MockAsset::Stellar(token.clone()),
+            &raw,
+            &NOW,
+        );
+    }
+
+    fn submit(
+        &self,
+        pool_id: &Address,
+        who: &Address,
+        kind: u32,
+        asset: &Address,
+        amount: i128,
+    ) -> Result<(), ()> {
+        let req = vec![
+            &self.env,
+            pool::Request {
+                request_type: kind,
+                address: asset.clone(),
+                amount,
+            },
+        ];
+        match pool::Client::new(&self.env, pool_id).try_submit(who, who, who, &req) {
+            Ok(Ok(_)) => Ok(()),
+            _ => Err(()),
+        }
+    }
+
+    fn attacker_does(
+        &self,
+        pool: &Address,
+        kind: u32,
+        asset: &Address,
+        amount: i128,
+    ) -> Result<(), ()> {
+        self.submit(pool, &self.attacker, kind, asset, amount)
+    }
+
+    fn balance(&self, token: &Address) -> i128 {
+        TokenClient::new(&self.env, token).balance(&self.attacker)
+    }
+}
+
+#[test]
+fn february_2026_hack_drains_the_single_oracle_pool() {
+    let r = Replay::new(0_9000000);
+    let p = &r.naive_pool;
+
+    // Control: at the honest price the pool refuses the very same loan.
+    r.attacker_does(p, SUPPLY_COLLATERAL, &r.ustry, USTRY_SUPPLY_1)
+        .unwrap();
+    assert!(r.attacker_does(p, BORROW, &r.usdc, USDC_BORROW_1).is_err());
+
+    r.price(2, &r.ustry, USTRY_MANIPULATED);
+    r.attacker_does(p, BORROW, &r.usdc, USDC_BORROW_1).unwrap();
+    r.attacker_does(p, SUPPLY_COLLATERAL, &r.ustry, USTRY_SUPPLY_2)
+        .unwrap();
+    r.attacker_does(p, BORROW, &r.xlm, XLM_BORROW_2).unwrap();
+
+    assert_eq!(r.balance(&r.usdc), USDC_BORROW_1);
+    assert_eq!(r.balance(&r.xlm), XLM_BORROW_2);
+
+    // More than $10.8M left the pool against about $162k of real collateral.
+    let taken = USDC_BORROW_1 + XLM_BORROW_2 * XLM_PRICE / ONE;
+    let collateral = (USTRY_SUPPLY_1 + USTRY_SUPPLY_2) * USTRY_HONEST / ONE;
+    assert_eq!(taken / ONE, 10_857_337);
+    assert_eq!(collateral / ONE, 161_789);
+}
+
+#[test]
+fn february_2026_hack_fails_against_the_guarded_pool() {
+    let r = Replay::new(0_9000000);
+    let p = &r.guarded_pool;
+    r.price(2, &r.ustry, USTRY_MANIPULATED);
+
+    r.attacker_does(p, SUPPLY_COLLATERAL, &r.ustry, USTRY_SUPPLY_1)
+        .unwrap();
+    assert!(r.attacker_does(p, BORROW, &r.usdc, USDC_BORROW_1).is_err());
+    r.attacker_does(p, SUPPLY_COLLATERAL, &r.ustry, USTRY_SUPPLY_2)
+        .unwrap();
+    assert!(r.attacker_does(p, BORROW, &r.xlm, XLM_BORROW_2).is_err());
+    assert_eq!(r.balance(&r.usdc), 0);
+    assert_eq!(r.balance(&r.xlm), 0);
+
+    // The pool is not frozen: a loan the real collateral supports still goes through.
+    r.attacker_does(p, BORROW, &r.usdc, 100_000 * ONE).unwrap();
+}
+
+/// The real pool's risk factors are not published, so show the result does not rest on ours:
+/// even the most generous setting tried here refuses both loans.
+#[test]
+fn february_2026_guarded_result_does_not_depend_on_risk_factors() {
+    for factor in [0_7500000, 0_9500000, 0_9900000] {
+        let r = Replay::new(factor);
+        let p = &r.guarded_pool;
+        r.price(2, &r.ustry, USTRY_MANIPULATED);
+        r.attacker_does(
+            p,
+            SUPPLY_COLLATERAL,
+            &r.ustry,
+            USTRY_SUPPLY_1 + USTRY_SUPPLY_2,
+        )
+        .unwrap();
+        assert!(r.attacker_does(p, BORROW, &r.usdc, USDC_BORROW_1).is_err());
+        assert!(r.attacker_does(p, BORROW, &r.xlm, XLM_BORROW_2).is_err());
+    }
 }

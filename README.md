@@ -5,7 +5,7 @@
 It is a Soroban contract that reads Reflector, RedStone and Chainlink on Stellar, takes the median, and **refuses** to answer when prices are stale, missing or manipulated.
 
 [![CI](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/contract%20tests-44%20passing-2b5cff)
+![tests](https://img.shields.io/badge/contract%20tests-47%20passing-2b5cff)
 ![network](https://img.shields.io/badge/Stellar-testnet-0b1020)
 ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
@@ -71,7 +71,19 @@ A Blend pool takes **one oracle address** and calls SEP-40 `lastprice(Asset::Ste
 
 Because a pool cannot change its oracle, the oracle should not change underneath it either. Guard Oracle can be frozen too, and it refuses to freeze until every guard behind it is frozen.
 
-[`tests/blend.rs`](contracts/guard-oracle/tests/blend.rs) runs the **unmodified Blend v2 pool WASM** (from `blend-contract-sdk` 2.25.0, MIT, [fixtures](contracts/guard-oracle/tests/fixtures/blend/README.md)) with two identical pools, 1,000,000 USDC of liquidity, and an attacker holding 1 BTC worth $100,000:
+[`tests/blend.rs`](contracts/guard-oracle/tests/blend.rs) runs the **unmodified Blend v2 pool WASM** (from `blend-contract-sdk` 2.25.0, MIT, [fixtures](contracts/guard-oracle/tests/fixtures/blend/README.md)) in two pools that differ only in their oracle.
+
+**The February hack, replayed with its on-chain amounts and prices.** One oracle reports USTRY at $106.74 instead of $1.06:
+
+| Loan | Pool on one oracle | Pool on Guard Oracle |
+|---|---|---|
+| 1,000,196 USDC against 13,003 USTRY | **lent** | refused |
+| 61,249,278 XLM after 140,000 more USTRY | **lent** | refused |
+| Total | **$10.86M gone** against $162k of real collateral | nothing lost; a $100,000 loan still works |
+
+The replay gives USTRY two honest oracles beside the manipulated one. Sources, and which inputs are ours: [docs/YIELDBLOX.md](docs/YIELDBLOX.md).
+
+**A general attack**, with 1,000,000 USDC of liquidity and an attacker holding 1 BTC worth $100,000:
 
 | Attack | Pool on one oracle | Pool on Guard Oracle |
 |---|---|---|
@@ -114,7 +126,7 @@ stellar contract invoke --network testnet --source <any-funded-key> \
 Requirements: Rust (stable) with the `wasm32v1-none` target, Node 22, and the Stellar CLI v23 or newer.
 
 ```bash
-# contracts: 44 tests, including the Blend pool test (CI also runs cargo fmt --check and clippy)
+# contracts: 47 tests, including the Blend pool tests (CI also runs cargo fmt --check and clippy)
 cargo test
 
 # build the WASM
@@ -131,7 +143,7 @@ No environment variables or secrets are needed. The deploy script generates its 
 
 ## Tests
 
-`cargo test` runs 44 tests across the four contracts. Highlights:
+`cargo test` runs 47 tests across the four contracts. Highlights:
 
 | Test | Shows |
 |---|---|
@@ -147,6 +159,8 @@ No environment variables or secrets are needed. The deploy script generates its 
 | `freezing_needs_frozen_guards_and_is_permanent` | a frozen Guard Oracle has no admin left behind it |
 | `extreme_values_neither_crash_nor_move_the_price` | largest and smallest prices, absurd decimals, far-future timestamps |
 | `known_limit_a_colluding_majority_wins` | documents what a median **cannot** stop |
+| `february_2026_hack_drains_the_single_oracle_pool` | real Blend v2 pool: the YieldBlox loans go through on one manipulated oracle |
+| `february_2026_hack_fails_against_the_guarded_pool` | the same loans are refused; honest borrowing still works |
 | `pumping_one_oracle_drains_the_naive_pool_but_not_the_guarded_one` | real Blend v2 pool: single oracle lends 300k USDC, Guard Oracle refuses |
 | `stale_oracles_stop_the_guarded_pool` | real Blend v2 pool: keeps lending on 2h-old prices unless guarded |
 | `speaks_sep40_through_the_client_blend_uses` | Guard Oracle answers through a verbatim copy of `sep-40-oracle`'s client |
