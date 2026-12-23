@@ -10,8 +10,9 @@ It is a Soroban contract that reads Reflector, RedStone and Chainlink on Stellar
 ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
 - **Run it:** `./demo.sh` replays that hack against three Blend pools on your own computer. It needs only Rust
-- **Live site:** https://price-guard-theta.vercel.app (the board reads the live guard from testnet in your browser)
+- **Attack it yourself:** https://price-guard-theta.vercel.app/#try lets you corrupt any oracle and see what the guard answers. The board at the top of the site reads the live guard from testnet
 - **Proof on testnet:** see [Testnet proof](#testnet-proof): every scenario links to its transaction
+- **Put it on your pool:** [step-by-step guide for Blend pool owners](docs/ADOPT.md)
 - **For Blend pools that already exist:** [Pool Breaker](#a-breaker-for-pools-that-already-exist) lets anyone pause borrowing when the pool's price disagrees with a Price Guard
 - **For whoever creates the next Blend pool:** [Guard Oracle](#an-oracle-for-new-blend-pools) is a SEP-40 oracle, tested against the real Blend v2 pool contract
 - **Built for:** [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail)
@@ -146,7 +147,7 @@ Deployed 2026-12-21 23:16 UTC. Testnet BTC prices are test data, not market pric
 
 ## Try it
 
-**Website:** the live board reads `report()` from testnet in your browser (a read-only simulation, nothing is signed).
+**Website:** the live board reads `report()` from testnet in your browser (a read-only simulation, nothing is signed). The [attack panel](https://price-guard-theta.vercel.app/#try) does not touch the chain: it applies the contract's rule in TypeScript, and [tests](web/tests/simulate.test.mjs) check it against the results recorded on testnet. It also shows the attack that works: two of three oracles lying together.
 
 **Command line** (needs the [Stellar CLI](https://developers.stellar.org/docs/tools/cli)):
 
@@ -178,6 +179,7 @@ stellar contract build
 
 # website (reads deployments/testnet.json if present)
 cd web && npm ci && npm run dev      # http://localhost:3000
+npm test                             # attack panel against the recorded testnet results
 ```
 
 No environment variables or secrets are needed. The deploy script generates its own testnet key.
@@ -235,6 +237,7 @@ See [`contracts/lending-demo`](contracts/lending-demo/src/lib.rs) for a complete
 | Guard Oracle (SEP-40) | Real, tested, deployed to testnet. The Blend comparison runs in the test suite and on testnet, against pools made from Blend's own unmodified WASM. We deployed those pools ourselves, with mock oracles and test tokens; no third-party pool uses Guard Oracle yet |
 | Pool Breaker | Real, tested, and run on testnet as admin of a pool we deployed ourselves. In that run it was tripped before the attacker borrowed. No third-party pool uses it |
 | RedStone / Chainlink adapters | Written against their published interfaces ([docs/ORACLES.md](docs/ORACLES.md)). If a deployed contract differs, that source reads as `Unavailable`, never as a price |
+| Website attack panel | A simulation in your browser. Its results are tested against the four recorded testnet runs |
 | Mainnet | Not deployed |
 
 **Known limits**
@@ -259,7 +262,7 @@ contracts/
 demo.sh            the one-command demo
 scripts/deploy-testnet.sh   deploy + freeze + scenarios + self-check
 web/               Next.js site with the live oracle board
-docs/              the YieldBlox replay, oracle sources
+docs/              guide for pool owners, YieldBlox replay, oracle sources, security self-review
 ```
 
 ---

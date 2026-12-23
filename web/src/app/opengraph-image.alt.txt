@@ -1,0 +1,1 @@
+The February 2026 hack replayed on Stellar testnet: the pool on one oracle lost $10.86M in test tokens, the pool on Guard Oracle lost $0.

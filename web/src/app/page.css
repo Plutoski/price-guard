@@ -80,7 +80,8 @@ tr[data-state="unavailable"] .state { color: oklch(from var(--color-paper) l c h
 .board__origin[data-live="true"] { color: var(--color-accent); animation: blink-once var(--dur-long) steps(1) 1; }
 .board__failed { grid-column: 1; justify-self: start; background: var(--color-accent-2); color: var(--color-ink); font-weight: 500; padding: var(--space-3xs) var(--space-xs); }
 .board__failed:empty { display: none; }
-.board__foot .board__refresh { grid-column: 2; grid-row: 1 / span 2; }
+.board__foot .board__refresh { grid-column: 2; grid-row: 1; }
+.board__foot:has(.board__failed:not(:empty)) .board__refresh { grid-row: 1 / span 2; }
 @keyframes blink-once { 50% { opacity: 0; } }
 .board__refresh {
   min-height: 44px; padding: var(--space-xs) var(--space-md); border: var(--rule-bar) solid var(--color-ink);

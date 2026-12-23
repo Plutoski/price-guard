@@ -92,9 +92,14 @@ export default function Home() {
               its loans on testnet, on real Blend v2 pool contracts. New pools
               can use Guard Oracle. For existing pools, anyone can trip a breaker that pauses borrowing.
             </p>
-            <a className="btn" href={`${REPO_URL}/blob/main/docs/YIELDBLOX.md`}>
-              Read the replay
-            </a>
+            <div className="actions">
+              <a className="btn" href={`${REPO_URL}/blob/main/docs/ADOPT.md`}>
+                Guard your pool
+              </a>
+              <a className="btn" href={`${REPO_URL}/blob/main/docs/YIELDBLOX.md`}>
+                Read the replay
+              </a>
+            </div>
           </div>
           <table className="versus">
             <thead>
