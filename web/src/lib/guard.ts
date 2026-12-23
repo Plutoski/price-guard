@@ -139,6 +139,10 @@ export function utc(unix: Num): string {
   return new Date(toInt(unix) * 1000).toISOString().slice(11, 19) + " UTC";
 }
 
+export function day(unix: Num): string {
+  return new Date(toInt(unix) * 1000).toISOString().slice(0, 10);
+}
+
 type ReplayPool = "single-oracle" | "guarded" | "breaker";
 
 /** Output of the "Replay YieldBlox hack on testnet" workflow. */

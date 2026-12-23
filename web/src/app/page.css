@@ -51,6 +51,7 @@ code, pre { font-family: var(--font-body); }
 .board__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); padding: var(--space-md) var(--space-lg); border-bottom: var(--rule-bar) solid var(--color-ink); }
 .board__pair { font-weight: 800; font-size: var(--text-xl); }
 .board__id { font-size: var(--text-sm); font-weight: 500; color: var(--color-muted); white-space: nowrap; }
+a.board__id { padding-block: var(--space-sm); margin-block: calc(-1 * var(--space-sm)); }
 a.board__id:hover { color: var(--color-accent); }
 .board__table { width: 100%; border-collapse: collapse; background: var(--color-ink); color: var(--color-paper); }
 .board__table th, .board__table td { padding: var(--space-md) var(--space-lg); text-align: left; border-bottom: var(--rule-hair) solid var(--color-ink-rule); }
@@ -74,9 +75,12 @@ tr[data-state="unavailable"] .state { color: oklch(from var(--color-paper) l c h
 .plate[data-verdict="0"] .plate__figure { color: var(--color-accent-2); }
 .plate__note { font-size: var(--text-sm); }
 
-.board__foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-md); padding: 0 var(--space-lg) var(--space-lg); font-size: var(--text-sm); }
+.board__foot { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-2xs) var(--space-md); padding: 0 var(--space-lg) var(--space-lg); font-size: var(--text-sm); }
 .board__origin { color: var(--color-muted); }
 .board__origin[data-live="true"] { color: var(--color-accent); animation: blink-once var(--dur-long) steps(1) 1; }
+.board__failed { grid-column: 1; justify-self: start; background: var(--color-accent-2); color: var(--color-ink); font-weight: 500; padding: var(--space-3xs) var(--space-xs); }
+.board__failed:empty { display: none; }
+.board__foot .board__refresh { grid-column: 2; grid-row: 1 / span 2; }
 @keyframes blink-once { 50% { opacity: 0; } }
 .board__refresh {
   min-height: 44px; padding: var(--space-xs) var(--space-md); border: var(--rule-bar) solid var(--color-ink);
@@ -87,6 +91,36 @@ tr[data-state="unavailable"] .state { color: oklch(from var(--color-paper) l c h
 .board__refresh:active:not(:disabled) { transform: translateY(1px); }
 .board__refresh:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; transition: none; }
 .board__refresh:disabled { color: var(--color-muted); border-color: var(--color-rule); cursor: not-allowed; }
+
+/* ---------------------------------------------------------------- try an attack */
+.try { display: grid; gap: var(--space-xl); }
+.try__text { display: grid; gap: var(--space-lg); }
+.bench { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); }
+.bench__controls { display: grid; }
+.bench__oracle { display: grid; gap: var(--space-sm); min-width: 0; margin: 0; padding: var(--space-lg); border: 0; }
+.bench__oracle + .bench__oracle { border-top: var(--rule-hair) solid var(--color-rule); }
+.bench__reading { display: grid; grid-template-columns: 1fr auto 8.5rem; align-items: baseline; gap: var(--space-md); }
+.bench__name { font-weight: 800; }
+.bench__price { font-weight: 800; font-size: var(--text-lg); }
+.bench__status { justify-self: start; font-size: var(--text-sm); font-weight: 500; padding: var(--space-3xs) var(--space-xs); }
+.bench__reading:not([data-state="used"]) .bench__status { background: var(--color-accent-2); }
+.bench__reading:not([data-state="used"]) .bench__price { color: var(--color-muted); text-decoration: line-through; text-decoration-thickness: 2px; }
+.bench__reading[data-state="unavailable"] .bench__price { text-decoration: none; }
+.bench__options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: var(--rule-bar) solid var(--color-ink); }
+.bench__option { position: relative; display: grid; place-items: center; min-height: 44px; font-size: var(--text-sm); font-weight: 500; text-align: center; cursor: pointer; }
+.bench__option + .bench__option { border-left: var(--rule-hair) solid var(--color-ink); }
+.bench__option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.bench__option:hover { background: var(--color-paper-2); }
+.bench__option:has(:checked) { background: var(--color-ink); color: var(--color-paper); font-weight: 800; }
+.bench__option:has(:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; z-index: var(--z-base); }
+.bench__result { display: grid; border-left: var(--rule-bar) solid var(--color-ink); }
+.bench__lender { display: grid; align-content: center; gap: var(--space-xs); padding: var(--space-lg); min-height: 11rem; }
+.bench__lender[data-bad="true"], .bench__lender--guard[data-bad="true"] { background: var(--color-error); color: var(--color-accent-ink); }
+.bench__lender--guard { background: var(--color-ink); color: var(--color-paper); border-top: var(--rule-bar) solid var(--color-ink); }
+.bench__lender--guard[data-refused="true"] { background: var(--color-accent-2); color: var(--color-ink); }
+.bench__figure { font-weight: 800; font-size: clamp(1.5rem, 1.6vw + 1rem, 2.25rem); line-height: 1.1; letter-spacing: var(--tracking-display); }
+.bench__lender--guard[data-bad="false"][data-refused="false"] .bench__figure { color: var(--color-accent-2); }
+.bench__foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: var(--space-md); padding: var(--space-md) var(--space-lg); border-top: var(--rule-bar) solid var(--color-ink); font-size: var(--text-sm); }
 
 /* ---------------------------------------------------------------- workflow */
 .flow { padding-block: var(--section-gap); display: grid; gap: var(--space-2xl); }
@@ -113,7 +147,12 @@ tr[data-state="unavailable"] .state { color: oklch(from var(--color-paper) l c h
 .sign__figure { font-weight: 800; font-size: var(--text-display); line-height: 1; letter-spacing: var(--tracking-display); color: var(--color-accent-2); }
 .sign__note { font-size: var(--text-sm); }
 
-.code { margin: 0; padding: var(--space-lg); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); font-size: var(--text-sm); line-height: 1.6; overflow-x: auto; }
+.code { border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); font-size: var(--text-sm); min-width: 0; }
+.code__head { display: flex; justify-content: space-between; align-items: center; padding-left: var(--space-lg); border-bottom: var(--rule-bar) solid var(--color-ink); font-weight: 500; }
+.code__copy { min-height: 44px; min-width: 8rem; padding-inline: var(--space-md); border: 0; border-left: var(--rule-bar) solid var(--color-ink); background: transparent; color: var(--color-ink); font-weight: 800; cursor: pointer; }
+.code__copy:hover { background: var(--color-ink); color: var(--color-paper); }
+.code__copy:active { background: var(--color-accent); color: var(--color-accent-ink); }
+.code__body { margin: 0; padding: var(--space-lg); line-height: 1.6; overflow-x: auto; }
 
 /* ---------------------------------------------------------------- attack runs (ink band) */
 .band { padding-block: var(--section-gap); }
@@ -128,7 +167,7 @@ tr[data-state="unavailable"] .state { color: oklch(from var(--color-paper) l c h
 .departures__figure { font-weight: 800; font-size: var(--text-title); color: var(--color-accent-2); }
 .departures tr[data-refused="true"] .departures__figure { color: var(--color-ink); }
 .departures tr[data-refused="true"] .departures__figure { background: var(--color-accent-2); }
-.departures a { color: var(--color-paper); white-space: nowrap; }
+.departures a { display: inline-flex; align-items: center; min-height: 44px; color: var(--color-paper); white-space: nowrap; }
 .departures a:hover { color: var(--color-accent-2); }
 .band__note { font-size: var(--text-sm); color: oklch(from var(--color-paper) l c h / 0.7); }
 
@@ -140,7 +179,9 @@ tr[data-state="unavailable"] .state { color: oklch(from var(--color-paper) l c h
 .versus tbody th, .versus td { text-align: left; padding: var(--space-lg) var(--space-md); border-bottom: var(--rule-hair) solid var(--color-rule); vertical-align: top; }
 .versus tbody th { font-weight: 500; }
 .versus td { font-weight: 800; font-size: var(--text-title); line-height: 1.2; }
-.versus td[data-bad="true"] { background: var(--color-accent-2); }
+.versus a { display: inline-block; padding-block: var(--space-xs); margin-block: calc(-1 * var(--space-xs)); }
+/* Red is money lost, and only that. Amber stays the guard's own voice. */
+.versus td[data-bad="true"] { background: var(--color-error); color: var(--color-accent-ink); }
 
 /* ---------------------------------------------------------------- truth table */
 .truth { padding-block: var(--section-gap); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-3xl); align-items: start; }
@@ -155,12 +196,16 @@ tr[data-state="unavailable"] .state { color: oklch(from var(--color-paper) l c h
 .foot__grid { display: grid; gap: var(--space-lg); }
 .foot__word { font-weight: 800; font-size: var(--text-display-s); letter-spacing: var(--tracking-display); line-height: 1; }
 .foot__links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-lg); font-weight: 500; }
+.foot__links a { display: inline-flex; align-items: center; min-height: 44px; }
 .foot__links a:hover { color: var(--color-accent); }
 .foot__note { font-size: var(--text-sm); color: var(--color-muted); }
 
 /* ---------------------------------------------------------------- narrow screens */
 @media (max-width: 60rem) {
   .hero, .stage, .truth, .blend { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); }
+  .bench { grid-template-columns: minmax(0, 1fr); }
+  .bench__result { border-left: 0; border-top: var(--rule-bar) solid var(--color-ink); }
+  .bench__lender { min-height: 8.5rem; }
   .versus td { font-size: var(--text-md); }
   .versus th, .versus td { padding: var(--space-sm) var(--space-xs); }
   .truth__grid { grid-template-columns: minmax(0, 1fr); }
@@ -186,6 +231,16 @@ tr[data-state="unavailable"] .state { color: oklch(from var(--color-paper) l c h
   .board__table th, .board__table td { padding: var(--space-sm) var(--space-xs); font-size: var(--text-sm); }
   .board__table th:first-child, .board__table td:first-child { padding-left: var(--space-md); }
   .plate { margin: var(--space-md); padding: var(--space-md); }
+  .bench__oracle, .bench__lender { padding: var(--space-md); }
+  .bench__reading { grid-template-columns: 1fr auto; gap: var(--space-2xs) var(--space-sm); }
+  .bench__status { grid-column: 2; justify-self: end; }
+  .bench__name { grid-row: 1 / span 2; }
+  .bench__reading[data-state="used"] .bench__status { padding-inline: 0; }
+  .bench__option { font-size: var(--text-xs); }
+  .bench__foot { flex-direction: column; align-items: stretch; padding: var(--space-md); }
+  .code__head { padding-left: var(--space-md); }
+  .code__body { padding: var(--space-md); }
+  .stage { gap: var(--space-md); }
   .mast__word { font-size: var(--text-lg); }
   .vote th, .vote td { padding: var(--space-sm) var(--space-xs); }
   .vote td.num { font-size: var(--text-md); }

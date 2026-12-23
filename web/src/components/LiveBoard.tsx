@@ -9,6 +9,7 @@ import {
   type Report,
   age,
   bps,
+  day,
   short,
   statusLabel,
   usd,
@@ -164,9 +165,11 @@ export default function LiveBoard({ guard, reader, snapshot }: Props) {
           {origin === "live" && readAt
             ? `Live from testnet, read ${utc(readAt)}`
             : report
-              ? `Snapshot from deploy, ${utc(now)}`
+              ? `Snapshot from deploy, ${day(now)} ${utc(now)}`
               : "No reading yet"}
-          {failed ? ", live read failed" : ""}
+        </span>
+        <span className="board__failed" role="status">
+          {failed ? "Could not reach testnet. These prices are not current." : ""}
         </span>
         <button type="button" className="board__refresh" onClick={refresh} disabled={busy || !guard}>
           {busy ? "Reading" : "Read again"}

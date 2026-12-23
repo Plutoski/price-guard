@@ -1,3 +1,5 @@
+import AttackBench from "@/components/AttackBench";
+import CodeBlock from "@/components/CodeBlock";
 import LiveBoard from "@/components/LiveBoard";
 import {
   EXPLORER,
@@ -70,8 +72,8 @@ export default function Home() {
             <h1 id="hero-title">One price. Three oracles. No blind trust.</h1>
             <p className="lead">A Soroban guard that refuses stale or manipulated prices.</p>
             <div className="actions">
-              <a className="btn btn--primary" href="#runs">
-                See the attack runs
+              <a className="btn btn--primary" href="#try">
+                Try to fool it
               </a>
               <a className="btn" href={REPO_URL}>
                 Read the contract
@@ -136,6 +138,15 @@ export default function Home() {
               </tr>
             </tbody>
           </table>
+        </section>
+
+        {/* ---------------------------------------------------------------- try an attack */}
+        <section id="try" className="try container" aria-labelledby="try-title">
+          <div className="try__text">
+            <h2 id="try-title">Try to fool it.</h2>
+            <p className="lead">Attack any oracle and watch two lenders decide on a loan against 1 BTC.</p>
+          </div>
+          <AttackBench />
         </section>
 
         {/* ---------------------------------------------------------------- workflow */}
@@ -217,9 +228,7 @@ export default function Home() {
             <li className="stage">
               <h3>4. Answer, or refuse.</h3>
               <p>Below the quorum the guard returns an error, never a guess.</p>
-              <pre className="code">
-                <code>{INTEGRATION}</code>
-              </pre>
+              <CodeBlock code={INTEGRATION} label="Rust, in your contract" />
             </li>
           </ol>
         </section>
