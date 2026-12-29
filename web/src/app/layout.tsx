@@ -7,9 +7,9 @@ import "./page.css";
 export const metadata: Metadata = {
   metadataBase: new URL("https://price-guard-theta.vercel.app"),
   twitter: { card: "summary_large_image" },
-  title: "Price Guard: one price, three oracles, no blind trust",
+  title: "Price Guard: stop a Blend pool lending on a bad price",
   description:
-    "A Soroban contract that takes the median of Reflector, RedStone and Chainlink on Stellar and refuses stale or manipulated prices.",
+    "A circuit breaker for Blend pools that already exist on Stellar. Anyone can pause borrowing when independent oracles disagree with the pool's price.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

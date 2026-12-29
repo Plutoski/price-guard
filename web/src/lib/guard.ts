@@ -147,6 +147,8 @@ type ReplayPool = "single-oracle" | "guarded" | "breaker";
 
 /** Output of the "Replay YieldBlox hack on testnet" workflow. */
 interface Replay {
+  manipulate_tx: string;
+  recover_tx: string;
   steps: { pool: ReplayPool; step: string; tx: string }[];
 }
 const replay = "steps" in rawReplay ? (rawReplay as unknown as Replay) : null;
@@ -155,3 +157,7 @@ const replay = "steps" in rawReplay ? (rawReplay as unknown as Replay) : null;
 export function replayTx(pool: ReplayPool, step: string): string | undefined {
   return replay?.steps.find((s) => s.pool === pool && s.step === step)?.tx;
 }
+
+/** The replay's price manipulation and recovery. */
+export const replayManipulateTx = replay?.manipulate_tx;
+export const replayRecoverTx = replay?.recover_tx;

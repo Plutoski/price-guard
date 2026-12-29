@@ -1,20 +1,21 @@
 # Price Guard
 
-**In February 2026, one manipulated price [drained more than $10M](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain) from a lending pool on Stellar.** Price Guard makes independent oracles agree before a contract can use a price.
+**Stop a Blend pool that already exists from lending on a bad price. Anyone can press the button.**
 
-It is a Soroban contract that reads Reflector, RedStone and Chainlink on Stellar, takes the median, and **refuses** to answer when prices are stale, missing or manipulated.
+In February 2026, one manipulated price [drained more than $10M](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain) from a Blend lending pool on Stellar. A live Blend pool can never change its oracle, so a better oracle cannot help it. But it can change its admin. Hand that role to **Pool Breaker**, and anyone can pause borrowing when the pool's price disagrees with independent oracles, then reopen it once prices agree again. Users can still repay and withdraw.
+
+The second opinion comes from **Price Guard**: a Soroban contract that reads Reflector, RedStone and Chainlink, takes the median, and **refuses** to answer when prices are stale, missing or manipulated.
 
 [![CI](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/Plutoski/price-guard/actions/workflows/ci.yml)
 ![tests](https://img.shields.io/badge/contract%20tests-70%20passing-2b5cff)
 ![network](https://img.shields.io/badge/Stellar-testnet-0b1020)
 ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
+- **Press the breaker yourself:** https://price-guard-theta.vercel.app lets you fake a pool's price, race the attacker and pause the pool. It is a simulation in your browser, and each step the replay recorded links to its testnet transaction
 - **Run it:** `./demo.sh` replays that hack against three Blend pools on your own computer. It needs only Rust
-- **Attack it yourself:** https://price-guard-theta.vercel.app/#try lets you corrupt any oracle and see what the guard answers. The board at the top of the site reads the live guard from testnet
-- **Proof on testnet:** see [Testnet proof](#testnet-proof): every scenario links to its transaction
+- **Proof on testnet:** an account with no role in the pool [paused it](https://stellar.expert/explorer/testnet/tx/3178689a9bd4430272bf597c313ad0074b744d2819bf7fc8c1f4340597edb42a), and the pool then [refused the February loan](https://stellar.expert/explorer/testnet/tx/802b8f838220b8c16b5e4c9d69b332702af4a9986b8c2a54f0db32998bffa109). [More transactions](#testnet-proof)
 - **Put it on your pool:** [step-by-step guide for Blend pool owners](docs/ADOPT.md)
-- **For Blend pools that already exist:** [Pool Breaker](#a-breaker-for-pools-that-already-exist) lets anyone pause borrowing when the pool's price disagrees with a Price Guard
-- **For whoever creates the next Blend pool:** [Guard Oracle](#an-oracle-for-new-blend-pools) is a SEP-40 oracle, tested against the real Blend v2 pool contract
+- **Creating a new pool instead?** [Guard Oracle](#an-oracle-for-new-blend-pools) is a SEP-40 oracle that answers only when independent oracles agree, tested against the real Blend v2 pool contract
 - **Built for:** [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail)
 
 > **Status:** testnet only. The live guard reads real oracle feeds; the attack scenarios use mock oracles, because we do not control the real ones. The lending demo computes limits and moves no tokens. Details in [What is real](#what-is-real-and-what-is-not).
@@ -147,7 +148,7 @@ Deployed 2026-12-21 23:16 UTC. Testnet BTC prices are test data, not market pric
 
 ## Try it
 
-**Website:** the live board reads `report()` from testnet in your browser (a read-only simulation, nothing is signed). The [attack panel](https://price-guard-theta.vercel.app/#try) does not touch the chain: it applies the contract's rule in TypeScript, and [tests](web/tests/simulate.test.mjs) check it against the results recorded on testnet. It also shows the attack that works: two of three oracles lying together.
+**Website:** the live board reads `report()` from testnet in your browser (a read-only simulation, nothing is signed). The breaker panel and the [attack panel](https://price-guard-theta.vercel.app/#try) do not touch the chain: they apply the contracts' rules in TypeScript, and [tests](web/tests) check them against the results recorded on testnet. The breaker panel also shows the race you can lose: a loan taken before anyone presses the breaker is gone. The attack panel shows the attack that works: two of three oracles lying together.
 
 **Command line** (needs the [Stellar CLI](https://developers.stellar.org/docs/tools/cli)):
 
@@ -179,7 +180,7 @@ stellar contract build
 
 # website (reads deployments/testnet.json if present)
 cd web && npm ci && npm run dev      # http://localhost:3000
-npm test                             # attack panel against the recorded testnet results
+npm test                             # both website panels against the recorded testnet results
 ```
 
 No environment variables or secrets are needed. The deploy script generates its own testnet key.

@@ -1,4 +1,5 @@
 import AttackBench from "@/components/AttackBench";
+import BreakerBench from "@/components/BreakerBench";
 import CodeBlock from "@/components/CodeBlock";
 import LiveBoard from "@/components/LiveBoard";
 import {
@@ -69,18 +70,21 @@ export default function Home() {
         {/* ---------------------------------------------------------------- hero */}
         <section className="hero container" aria-labelledby="hero-title">
           <div className="hero__text">
-            <h1 id="hero-title">One price. Three oracles. No blind trust.</h1>
-            <p className="lead">A Soroban guard that refuses stale or manipulated prices.</p>
+            <h1 id="hero-title">Stop a Blend pool lending on a bad price.</h1>
+            <p className="lead">
+              A live pool can never change its oracle. It can change its admin. Give that role to Pool Breaker, and
+              anyone can pause borrowing when independent oracles disagree with the pool.
+            </p>
             <div className="actions">
-              <a className="btn btn--primary" href="#try">
-                Try to fool it
+              <a className="btn btn--primary" href={`${REPO_URL}/blob/main/docs/ADOPT.md`}>
+                Guard your pool
               </a>
-              <a className="btn" href={REPO_URL}>
+              <a className="btn" href={`${REPO_URL}/blob/main/contracts/pool-breaker/src/lib.rs`}>
                 Read the contract
               </a>
             </div>
           </div>
-          <LiveBoard guard={d?.live.guard ?? null} reader={d?.admin ?? null} snapshot={d?.live.report_at_deploy ?? null} />
+          <BreakerBench />
         </section>
 
         {/* ---------------------------------------------------------------- blend */}
@@ -89,13 +93,10 @@ export default function Home() {
             <h2 id="blend-title">One bad price cost $10M.</h2>
             <p className="lead">
               In February a manipulated price <a href={INCIDENT_URL}>drained a Blend pool</a> on Stellar. We replayed
-              its loans on testnet, on real Blend v2 pool contracts. New pools
-              can use Guard Oracle. For existing pools, anyone can trip a breaker that pauses borrowing.
+              its loans on testnet, on real Blend v2 pool contracts. A pool that already exists can use Pool Breaker. A
+              new one can use Guard Oracle, which never passes on a price that oracles disagree about.
             </p>
             <div className="actions">
-              <a className="btn" href={`${REPO_URL}/blob/main/docs/ADOPT.md`}>
-                Guard your pool
-              </a>
               <a className="btn" href={`${REPO_URL}/blob/main/docs/YIELDBLOX.md`}>
                 Read the replay
               </a>
@@ -145,10 +146,22 @@ export default function Home() {
           </table>
         </section>
 
+        {/* ---------------------------------------------------------------- live guard */}
+        <section id="live" className="live container" aria-labelledby="live-title">
+          <div className="live__text">
+            <h2 id="live-title">Who decides the price is bad?</h2>
+            <p className="lead">
+              Price Guard. It asks Reflector, RedStone and Chainlink, and answers only when they agree. This one is
+              running on testnet now.
+            </p>
+          </div>
+          <LiveBoard guard={d?.live.guard ?? null} reader={d?.admin ?? null} snapshot={d?.live.report_at_deploy ?? null} />
+        </section>
+
         {/* ---------------------------------------------------------------- try an attack */}
         <section id="try" className="try container" aria-labelledby="try-title">
           <div className="try__text">
-            <h2 id="try-title">Try to fool it.</h2>
+            <h2 id="try-title">Try to fool the guard.</h2>
             <p className="lead">Attack any oracle and watch two lenders decide on a loan against 1 BTC.</p>
           </div>
           <AttackBench />
@@ -285,7 +298,7 @@ export default function Home() {
             </li>
             <li className="truth__cell">
               <h3>Attack runs</h3>
-              <p>Mock oracles, because we do not control the real ones.</p>
+              <p>Mock oracles, because we do not control the real ones. The two panels you can play with run in your browser.</p>
             </li>
             <li className="truth__cell">
               <h3>Blend result</h3>

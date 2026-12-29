@@ -32,6 +32,7 @@ Building WASM also needs `rustup target add wasm32v1-none` and the Stellar CLI: 
 | `contracts/lending-demo`, `mock-oracle`, `replay-attacker` | demo and test tooling only |
 | `deployments/*.json` | testnet contract IDs and transaction hashes, written by the scripts |
 | `web/src/lib/simulate.ts` | the contract's rule in TypeScript, for the website's attack panel; `web/tests` checks it against the recorded testnet results |
+| `web/src/lib/breaker.ts` | Pool Breaker's `trip` and `reset` rules in TypeScript, for the website's breaker panel; checked the same way |
 | `docs/ADOPT.md` | how a pool owner puts a guard on a Blend pool |
 | `docs/SECURITY.md` | the self-review: what was found, fixed and accepted |
 | `docs/YIELDBLOX.md` | the replay: steps, sources, and which inputs are ours |
